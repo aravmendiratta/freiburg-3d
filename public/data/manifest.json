@@ -1,0 +1,76 @@
+{
+  "chunks": [
+    {
+      "id": "0",
+      "file": "buildings-0.bin.gz",
+      "cx": -9.5,
+      "cz": -9.7,
+      "radius": 2187.2,
+      "vertexCount": 1959954
+    },
+    {
+      "id": "1",
+      "file": "buildings-1.bin.gz",
+      "cx": -22.4,
+      "cz": 2980.3,
+      "radius": 2133.5,
+      "vertexCount": 235215
+    },
+    {
+      "id": "2",
+      "file": "buildings-2.bin.gz",
+      "cx": -4.6,
+      "cz": -2999.0,
+      "radius": 2183.3,
+      "vertexCount": 644421
+    },
+    {
+      "id": "3",
+      "file": "buildings-3.bin.gz",
+      "cx": 3158.9,
+      "cz": 150.2,
+      "radius": 1987.5,
+      "vertexCount": 311148
+    },
+    {
+      "id": "4",
+      "file": "buildings-4.bin.gz",
+      "cx": -3208.4,
+      "cz": 1.6,
+      "radius": 2197.4,
+      "vertexCount": 877989
+    },
+    {
+      "id": "5",
+      "file": "buildings-5.bin.gz",
+      "cx": 2852.2,
+      "cz": -2401.4,
+      "radius": 1472.3,
+      "vertexCount": 14538
+    },
+    {
+      "id": "6",
+      "file": "buildings-6.bin.gz",
+      "cx": -3169.7,
+      "cz": 2214.7,
+      "radius": 1680.4,
+      "vertexCount": 460650
+    },
+    {
+      "id": "7",
+      "file": "buildings-7.bin.gz",
+      "cx": -3126.2,
+      "cz": -2988.0,
+      "radius": 2109.9,
+      "vertexCount": 501978
+    },
+    {
+      "id": "8",
+      "file": "buildings-8.bin.gz",
+      "cx": 3401.0,
+      "cz": 2987.6,
+      "radius": 2003.7,
+      "vertexCount": 268725
+    }
+  ]
+}
