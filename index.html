@@ -31,46 +31,71 @@
     <!-- Floating top-right view controls -->
     <div class="top-pills">
       <div id="day-night" class="segmented" role="group" aria-label="Day or night lighting">
-        <button type="button" value="day" aria-pressed="true">☀ Day</button>
-        <button type="button" value="night" aria-pressed="false">☾ Night</button>
+        <button type="button" value="day" aria-pressed="true" title="Afternoon Freiburg sunlight">☀ Day</button>
+        <button type="button" value="night" aria-pressed="false" title="Night lights &amp; lit windows">☾ Night</button>
       </div>
       <div id="drag-mode" class="segmented" role="group" aria-label="Mouse drag mode">
-        <button type="button" value="pan" aria-pressed="true">Pan</button>
-        <button type="button" value="orbit" aria-pressed="false">Orbit</button>
+        <button type="button" value="pan" aria-pressed="true" title="Left-drag pans smoothly across the map">Pan Map</button>
+        <button type="button" value="orbit" aria-pressed="false" title="Left-drag orbits and tilts in 3D">Orbit 3D</button>
       </div>
       <button id="share-btn" class="icon-btn" type="button" title="Copy shareable camera link" aria-label="Copy shareable link">
-        Link
+        Share
+      </button>
+      <button id="help-btn" class="icon-btn" type="button" aria-expanded="false" title="Controls &amp; features guide" aria-label="Open controls and features guide">
+        ? Guide
       </button>
     </div>
+
+    <!-- Interactive Quick-Start Guide (dismissible, re-openable via ? Guide) -->
+    <aside id="guide-tip" class="guide-tip" aria-label="How to explore Freiburg in 3D" hidden>
+      <div class="guide-tip-head">
+        <span class="guide-kicker">How to Explore</span>
+        <button id="guide-dismiss" class="guide-close" type="button" aria-label="Dismiss guide">✕</button>
+      </div>
+      <ul class="guide-list">
+        <li><span class="kbd">Drag / Scroll</span> Roam freely &amp; zoom out across the basin (<span class="kbd">Right-drag</span> or <span class="kbd">Orbit 3D</span> to tilt, <span class="kbd">WASD</span> to fly)</li>
+        <li><span class="kbd">Click Building</span> Tap any 3D building or map pin to inspect its architecture &amp; story</li>
+        <li><span class="kbd">Glow Bächle</span> Light up Freiburg’s medieval street water channels in the dock below</li>
+        <li><span class="kbd">VAG &amp; Airport</span> Spot static trams with route signs, Hauptbahnhof ICE trains &amp; Flugplatz planes</li>
+      </ul>
+      <div class="guide-actions">
+        <button id="guide-start-tour" class="tour-btn" type="button">▶ Start Guided Tour</button>
+        <button id="guide-ok" class="icon-btn" type="button">Explore Freely</button>
+      </div>
+    </aside>
 
     <!-- Fluid bottom-center floating studio dock -->
     <section class="dock" id="hud-panel" aria-label="City navigation dock">
       <div class="dock-bar">
         <div id="place-cats" class="cat-tabs" role="tablist" aria-label="Place categories">
-          <button type="button" role="tab" value="all" aria-selected="true">All</button>
-          <button type="button" role="tab" value="landmarks" aria-selected="false">Landmarks</button>
-          <button type="button" role="tab" value="campus" aria-selected="false">Uni &amp; Dorms</button>
-          <button type="button" role="tab" value="mensa" aria-selected="false">Mensas</button>
+          <button type="button" role="tab" value="all" aria-selected="true">All · 20</button>
+          <button type="button" role="tab" value="landmarks" aria-selected="false">Landmarks · 11</button>
+          <button type="button" role="tab" value="campus" aria-selected="false">Uni &amp; Dorms · 4</button>
+          <button type="button" role="tab" value="mensa" aria-selected="false">Mensas · 5</button>
         </div>
 
         <div class="dock-actions">
-          <button id="tour" class="tour-btn" type="button">▶ Tour</button>
-          <label class="life">
+          <button id="tour" class="tour-btn" type="button" title="Automated 20-stop tour across Freiburg">▶ Guided Tour</button>
+          <label class="life life--pill" title="Show or hide VAG trams, ICE trains, planes, cyclists &amp; people">
             <input id="life-toggle" type="checkbox" checked />
-            <span>Trams &amp; life</span>
+            <span>Trams &amp; Planes</span>
           </label>
-          <label class="life">
+          <label class="life life--pill" title="Highlight Freiburg's street Bächle waterways in glowing teal">
             <input id="baechle-toggle" type="checkbox" />
-            <span>Bächle</span>
+            <span>Glow Bächle</span>
           </label>
-          <button id="dock-toggle" class="icon-btn icon-btn--quiet" type="button" aria-expanded="true" title="Collapse or expand dock">
+          <button id="dock-toggle" class="icon-btn icon-btn--quiet" type="button" aria-expanded="true" title="Collapse or expand place bar">
             ▾
           </button>
         </div>
       </div>
 
-      <nav id="places" aria-label="City landmarks, campuses and Mensas"></nav>
-      <p class="nav-hint">Drag to roam · Right-drag or Shift: tilt · Scroll: zoom · WASD: fly · Drag story card header to move it</p>
+      <div class="places-wrap">
+        <button id="places-prev" class="scroll-arrow" type="button" aria-label="Scroll places left" title="Scroll places left">‹</button>
+        <nav id="places" aria-label="City landmarks, campuses and Mensas"></nav>
+        <button id="places-next" class="scroll-arrow" type="button" aria-label="Scroll places right" title="Scroll places right">›</button>
+      </div>
+      <p class="nav-hint">Click any 3D building to inspect · Drag map to roam · Right-drag or Orbit to tilt · Scroll to zoom · WASD to fly</p>
     </section>
 
     <!-- Draggable translucent story specimen card -->

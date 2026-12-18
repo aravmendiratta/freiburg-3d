@@ -88,6 +88,13 @@ export function createHud(
   const dayNightGroup = el<HTMLElement>('day-night');
   const dragModeGroup = el<HTMLElement>('drag-mode');
   const shareBtn = el<HTMLButtonElement>('share-btn');
+  const helpBtn = el<HTMLButtonElement>('help-btn');
+  const guideTip = el<HTMLElement>('guide-tip');
+  const guideDismiss = el<HTMLButtonElement>('guide-dismiss');
+  const guideOk = el<HTMLButtonElement>('guide-ok');
+  const guideStartTour = el<HTMLButtonElement>('guide-start-tour');
+  const placesPrev = el<HTMLButtonElement>('places-prev');
+  const placesNext = el<HTMLButtonElement>('places-next');
   const loadingOverlay = el<HTMLElement>('loading');
   const statusEl = el<HTMLElement>('status');
   const cardEl = el<HTMLElement>('card');
@@ -326,9 +333,54 @@ export function createHud(
   placeCatsGroup.addEventListener('click', onPlaceCatClick);
 
   const onTourClick = (): void => {
+    dismissGuide();
     callbacks.onToggleTour();
   };
   tourBtn.addEventListener('click', onTourClick);
+
+  const GUIDE_SEEN_KEY = 'freiburg_guide_seen';
+  const setGuideOpen = (open: boolean): void => {
+    guideTip.hidden = !open;
+    helpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  const dismissGuide = (): void => {
+    setGuideOpen(false);
+    try {
+      window.localStorage.setItem(GUIDE_SEEN_KEY, '1');
+    } catch {
+      // ignore storage restriction
+    }
+  };
+  const onHelpClick = (): void => {
+    setGuideOpen(guideTip.hidden);
+  };
+  const onGuideStartTour = (): void => {
+    dismissGuide();
+    callbacks.onToggleTour();
+  };
+  helpBtn.addEventListener('click', onHelpClick);
+  guideDismiss.addEventListener('click', dismissGuide);
+  guideOk.addEventListener('click', dismissGuide);
+  guideStartTour.addEventListener('click', onGuideStartTour);
+
+  const onPlacesPrev = (): void => {
+    placesNav.scrollBy({ left: -240, behavior: 'smooth' });
+  };
+  const onPlacesNext = (): void => {
+    placesNav.scrollBy({ left: 240, behavior: 'smooth' });
+  };
+  placesPrev.addEventListener('click', onPlacesPrev);
+  placesNext.addEventListener('click', onPlacesNext);
+
+  let seenGuide = false;
+  try {
+    seenGuide = window.localStorage.getItem(GUIDE_SEEN_KEY) === '1';
+  } catch {
+    seenGuide = false;
+  }
+  if (!seenGuide && !validStopId && !(eyeTuple && targetTuple)) {
+    setGuideOpen(true);
+  }
 
   const onLifeChange = (): void => {
     callbacks.onLifeToggle(lifeToggle.checked);
@@ -361,7 +413,7 @@ export function createHud(
     shareBtn.textContent = copied ? 'Copied' : 'Ready';
     shareBtn.classList.add('is-copied');
     copyTimer = window.setTimeout(() => {
-      shareBtn.textContent = 'Link';
+      shareBtn.textContent = 'Share';
       shareBtn.classList.remove('is-copied');
       copyTimer = null;
     }, 1800);
@@ -416,7 +468,7 @@ export function createHud(
     setTourPlaying(playing) {
       tourBtn.classList.toggle('is-playing', playing);
       tourBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
-      tourBtn.textContent = playing ? '❚❚ Pause' : '▶ Tour';
+      tourBtn.textContent = playing ? '❚❚ Pause Tour' : '▶ Guided Tour';
     },
 
     setMode(mode, sync = false) {
@@ -533,6 +585,12 @@ export function createHud(
       cardDrag.removeEventListener('pointerup', onCardPointerUp);
       cardDrag.removeEventListener('pointercancel', onCardPointerUp);
       dockToggle.removeEventListener('click', onDockToggle);
+      helpBtn.removeEventListener('click', onHelpClick);
+      guideDismiss.removeEventListener('click', dismissGuide);
+      guideOk.removeEventListener('click', dismissGuide);
+      guideStartTour.removeEventListener('click', onGuideStartTour);
+      placesPrev.removeEventListener('click', onPlacesPrev);
+      placesNext.removeEventListener('click', onPlacesNext);
       dayNightGroup.removeEventListener('click', onDayNightClick);
       dragModeGroup.removeEventListener('click', onDragModeClick);
       placeCatsGroup.removeEventListener('click', onPlaceCatClick);
