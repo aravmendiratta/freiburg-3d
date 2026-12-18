@@ -59,7 +59,7 @@ async function boot(): Promise<void> {
     32000
   );
 
-  const shadowSize = lite ? 1024 : 2048;
+  const shadowSize = lite ? 2048 : Math.min(4096, renderer.capabilities.maxTextureSize);
   const atmosphere = createAtmosphere(scene, renderer, shadowSize);
   const weather = createWeather(scene, atmosphere);
 
