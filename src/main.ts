@@ -1,0 +1,291 @@
+import './styles/main.css';
+import * as THREE from 'three';
+import { createAtmosphere, uniforms } from './atmosphere/atmosphere';
+import { createWeather, dressWeatherSurface } from './atmosphere/weather';
+import { createBuildingManager } from './core/buildings';
+import { createCameraController } from './core/camera';
+import { loadBuildingChunk, loadCity, loadManifest, loadTerrain } from './core/loader';
+import { buildTerrainScene, createTerrainSampler } from './core/terrain';
+import { buildLandmarks } from './landmarks/landmarks';
+import { plantTrees } from './simulation/details';
+import { createTraffic } from './simulation/traffic';
+import { createTourGuide } from './tour/guide';
+import { buildTourStops } from './tour/places';
+import type { ChunkDescriptor } from './types/city';
+import { createHud } from './ui/hud';
+
+function setStatus(text: string): void {
+  const el = document.getElementById('status');
+  if (el) el.textContent = text;
+}
+
+function sortChunksCenterFirst(
+  chunks: ChunkDescriptor[],
+  focusX: number,
+  focusZ: number
+): ChunkDescriptor[] {
+  return [...chunks].sort((a, b) => {
+    const da = (a.cx - focusX) ** 2 + (a.cz - focusZ) ** 2;
+    const db = (b.cx - focusX) ** 2 + (b.cz - focusZ) ** 2;
+    return da - db;
+  });
+}
+
+async function boot(): Promise<void> {
+  const lite =
+    window.matchMedia('(pointer: coarse)').matches ||
+    window.innerWidth <= 640 ||
+    (navigator.hardwareConcurrency || 8) <= 4;
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(
+    46,
+    window.innerWidth / window.innerHeight,
+    2,
+    32000
+  );
+
+  const shadowSize = lite ? 1024 : 2048;
+  const atmosphere = createAtmosphere(scene, renderer, shadowSize);
+  const weather = createWeather(scene, atmosphere);
+
+  setStatus('Loading elevation & city map…');
+  const [grid, city, manifest] = await Promise.all([
+    loadTerrain(),
+    loadCity(),
+    loadManifest(),
+  ]);
+
+  setStatus('Painting Freiburg terrain & waterways…');
+  const heightAt = createTerrainSampler(grid);
+  buildTerrainScene(scene, renderer, grid, city, heightAt, lite);
+
+  const landmarks = buildLandmarks(scene, heightAt);
+  for (const mat of landmarks.materials) {
+    dressWeatherSurface(mat);
+  }
+  const treeGroup = plantTrees(scene, city.trees, heightAt, lite);
+  const dressedTreeMats = new Set<THREE.Material>();
+  treeGroup.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+      if (!dressedTreeMats.has(obj.material)) {
+        dressedTreeMats.add(obj.material);
+        dressWeatherSurface(obj.material);
+      }
+    }
+  });
+  const traffic = createTraffic(scene, city, heightAt, lite);
+  const buildings = createBuildingManager(scene, lite);
+
+  const cameraCtrl = createCameraController(camera, renderer.domElement, heightAt);
+  const stops = buildTourStops(heightAt);
+
+  let guide: ReturnType<typeof createTourGuide> | null = null;
+  const hud = createHud(stops, uniforms, cameraCtrl, {
+    onSelectStop(id) {
+      guide?.goToStop(id, { durationMs: 2000, startPlaying: false });
+    },
+    onToggleTour() {
+      guide?.toggleTour();
+    },
+    onTimeChange(hours) {
+      atmosphere.setTime(hours);
+      atmosphere.invalidateShadow();
+    },
+    onWeatherChange(preset) {
+      weather.set(preset);
+    },
+    onLifeToggle(visible) {
+      traffic.setVisible(visible);
+    },
+    onBaechleToggle() {
+      // Shared uniform baechleGlow updated directly in HUD
+    },
+  });
+
+  guide = createTourGuide({
+    stops,
+    camera: cameraCtrl,
+    heightAt,
+    dom: hud.guideDom,
+    onStateChange({ activeStopId, playing }) {
+      hud.setActiveStop(activeStopId);
+      hud.setTourPlaying(playing);
+    },
+  });
+
+  // Apply initial URL hash state (time, weather, Bächle glow, initial camera/stop)
+  const initial = hud.getInitialState();
+  atmosphere.setTime(initial.timeHours);
+  weather.set(initial.weather, true);
+  hud.setBaechle(initial.baechleGlow);
+
+  let focusX = 0;
+  let focusZ = 0;
+  if (initial.eye && initial.target) {
+    cameraCtrl.jumpTo(initial.eye, initial.target);
+    focusX = initial.target[0];
+    focusZ = initial.target[2];
+  } else if (initial.stopId) {
+    const startStop = stops.find((s) => s.id === initial.stopId) ?? stops[0];
+    if (startStop) {
+      cameraCtrl.jumpTo(startStop.eye, startStop.target);
+      focusX = startStop.target[0];
+      focusZ = startStop.target[2];
+      // Show stop card immediately if user deep-linked to a specific landmark
+      if (startStop.id !== 'overview') {
+        guide.goToStop(startStop.id, { durationMs: 0, startPlaying: false });
+      }
+    }
+  } else if (stops[0]) {
+    cameraCtrl.jumpTo(stops[0].eye, stops[0].target);
+  }
+
+  // Stream building chunks center-first
+  const sortedChunks = sortChunksCenterFirst(manifest.chunks, focusX, focusZ);
+  if (sortedChunks.length > 0) {
+    setStatus('Loading Old Town buildings…');
+    const first = sortedChunks[0];
+    const chunk0 = await loadBuildingChunk(first.file, first.id);
+    buildings.addBuildingChunk(chunk0);
+    atmosphere.invalidateShadow();
+  }
+
+  // First render ready — fade out loading curtain immediately
+  const targetVec = new THREE.Vector3();
+  cameraCtrl.controls.getTarget(targetVec, false);
+  atmosphere.update(0, camera, camera.position.distanceTo(targetVec));
+  weather.update(0, camera, renderer);
+  landmarks.update(uniforms.night.value);
+  traffic.update(0, uniforms.night.value);
+  hud.updateLabels(camera);
+  renderer.render(scene, camera);
+  hud.hideLoading();
+
+  // Stream remaining chunks silently in background with concurrency 2
+  const remaining = sortedChunks.slice(1);
+  if (remaining.length > 0) {
+    const streamRemaining = async (): Promise<void> => {
+      let nextIdx = 0;
+      const workerCount = Math.min(2, remaining.length);
+
+      const pump = async (): Promise<void> => {
+        while (nextIdx < remaining.length) {
+          const desc = remaining[nextIdx++];
+          try {
+            const decoded = await loadBuildingChunk(desc.file, desc.id);
+            buildings.addBuildingChunk(decoded);
+            atmosphere.invalidateShadow();
+          } catch (err) {
+            console.warn(`Failed to load building chunk "${desc.file}":`, err);
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: workerCount }, () => pump()));
+      atmosphere.invalidateShadow();
+    };
+    void streamRemaining();
+  }
+
+  // Click-to-inspect raycaster (pointerdown -> pointerup < 5px)
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  let downX = 0;
+  let downY = 0;
+  let activePointerId = -1;
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    activePointerId = e.pointerId;
+    downX = e.clientX;
+    downY = e.clientY;
+  });
+
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 || e.pointerId !== activePointerId) return;
+    activePointerId = -1;
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) >= 5) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hit = buildings.pickBuilding(raycaster, city.notableBuildings);
+    if (hit) {
+      guide?.showBuilding(hit);
+    }
+  });
+
+  // Resize handler
+  window.addEventListener('resize', () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2));
+    renderer.setSize(w, h);
+  });
+
+  // Main animation loop
+  let lastMs = performance.now();
+  let dayHours = initial.timeHours;
+  let shadowRefreshTimer = 0;
+
+  const tick = (nowMs: number): void => {
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.1, Math.max(0.001, (nowMs - lastMs) / 1000));
+    lastMs = nowMs;
+
+    if (hud.isDayPlaying()) {
+      dayHours = (dayHours + dt * 0.75) % 24;
+      hud.setTime(dayHours, false);
+      atmosphere.setTime(dayHours);
+      shadowRefreshTimer += dt;
+      if (shadowRefreshTimer >= 0.08) {
+        shadowRefreshTimer = 0;
+        atmosphere.invalidateShadow();
+      }
+    } else {
+      dayHours = Number((document.getElementById('time-slider') as HTMLInputElement | null)?.value ?? dayHours);
+    }
+
+    cameraCtrl.update(dt);
+    guide?.update(dt);
+
+    cameraCtrl.controls.getTarget(targetVec, false);
+    const targetDist = camera.position.distanceTo(targetVec);
+
+    atmosphere.update(dt, camera, targetDist);
+    weather.update(dt, camera, renderer);
+
+    const night = uniforms.night.value;
+    landmarks.update(night);
+    traffic.update(dt, night);
+
+    hud.updateLabels(camera);
+    renderer.render(scene, camera);
+  };
+
+  requestAnimationFrame(tick);
+}
+
+boot().catch((err) => {
+  console.error('Freiburg 3D boot failed:', err);
+  setStatus('Unable to load Freiburg 3D city data. Please refresh or check connection.');
+});
