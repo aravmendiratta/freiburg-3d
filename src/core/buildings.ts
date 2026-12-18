@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
-import { dressWeatherSurface } from '../atmosphere/weather';
 import { LANDMARK_COLORS } from '../landmarks/landmarks';
 import { BUILDING_PALETTES, applyBuildingShader } from '../shaders/facades';
 import { addRooftops } from '../simulation/details';
@@ -54,7 +53,6 @@ export function createBuildingManager(
     metalness: 0.04,
   });
   applyBuildingShader(material);
-  dressWeatherSurface(material);
 
   // Cache parsed LANDMARK_COLORS as linear THREE.Color tuples
   const landmarkColorCache = new Map<number, [THREE.Color, THREE.Color, THREE.Color]>();

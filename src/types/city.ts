@@ -3,7 +3,9 @@ import type * as THREE from 'three';
 export const ORIGIN_LAT = 47.9959;
 export const ORIGIN_LON = 7.8522;
 
-export type WeatherPreset = 'clear' | 'rain' | 'snow' | 'fog';
+export type TimeMode = 'day' | 'night';
+export type DragMode = 'pan' | 'orbit';
+export type PlaceCategory = 'all' | 'landmarks' | 'campus' | 'mensa';
 
 export type AreaKind = 'green' | 'wood' | 'plaza' | 'pitch' | 'water' | 'vineyard';
 
@@ -100,15 +102,17 @@ export interface SharedUniforms {
   sunColor: { value: THREE.Color };
   sunDir: { value: THREE.Vector3 };
   cover: { value: number };
-  wet: { value: number };
-  snow: { value: number };
   baechleGlow: { value: number };
 }
+
+export type StopCategory = 'landmarks' | 'campus' | 'mensa';
 
 export interface TourStop {
   id: string;
   label: string;
   pinLabel?: string;
+  category: StopCategory;
+  isMensa?: boolean;
   kicker: string;
   title: string;
   text: string;
@@ -117,10 +121,4 @@ export interface TourStop {
   target: [number, number, number];
   tag?: [number, number, number];
   landmarkId?: number;
-}
-
-export interface WeatherTarget {
-  sky: THREE.Color;
-  near: [number, number];
-  far: [number, number];
 }

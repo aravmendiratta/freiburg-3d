@@ -1,12 +1,11 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import { createAtmosphere, uniforms } from './atmosphere/atmosphere';
-import { createWeather, dressWeatherSurface } from './atmosphere/weather';
 import { createBuildingManager } from './core/buildings';
 import { createCameraController } from './core/camera';
 import { loadBuildingChunk, loadCity, loadManifest, loadTerrain } from './core/loader';
 import { buildTerrainScene, createTerrainSampler } from './core/terrain';
-import { buildLandmarks } from './landmarks/landmarks';
+import { buildLandmarks, buildMensaHighlights } from './landmarks/landmarks';
 import { plantTrees } from './simulation/details';
 import { createTraffic } from './simulation/traffic';
 import { createTourGuide } from './tour/guide';
@@ -61,7 +60,6 @@ async function boot(): Promise<void> {
 
   const shadowSize = lite ? 2048 : Math.min(4096, renderer.capabilities.maxTextureSize);
   const atmosphere = createAtmosphere(scene, renderer, shadowSize);
-  const weather = createWeather(scene, atmosphere);
 
   setStatus('Loading elevation & city map…');
   const [grid, city, manifest] = await Promise.all([
@@ -75,19 +73,8 @@ async function boot(): Promise<void> {
   buildTerrainScene(scene, renderer, grid, city, heightAt, lite);
 
   const landmarks = buildLandmarks(scene, heightAt);
-  for (const mat of landmarks.materials) {
-    dressWeatherSurface(mat);
-  }
-  const treeGroup = plantTrees(scene, city.trees, heightAt, lite);
-  const dressedTreeMats = new Set<THREE.Material>();
-  treeGroup.traverse((obj) => {
-    if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-      if (!dressedTreeMats.has(obj.material)) {
-        dressedTreeMats.add(obj.material);
-        dressWeatherSurface(obj.material);
-      }
-    }
-  });
+  const mensaHighlights = buildMensaHighlights(scene, heightAt);
+  plantTrees(scene, city.trees, heightAt, lite);
   const traffic = createTraffic(scene, city, heightAt, lite);
   const buildings = createBuildingManager(scene, lite);
 
@@ -102,18 +89,21 @@ async function boot(): Promise<void> {
     onToggleTour() {
       guide?.toggleTour();
     },
-    onTimeChange(hours) {
-      atmosphere.setTime(hours);
+    onModeChange(mode) {
+      atmosphere.setMode(mode);
       atmosphere.invalidateShadow();
     },
-    onWeatherChange(preset) {
-      weather.set(preset);
+    onDragModeChange(mode) {
+      cameraCtrl.setDragMode(mode);
     },
     onLifeToggle(visible) {
       traffic.setVisible(visible);
     },
     onBaechleToggle() {
       // Shared uniform baechleGlow updated directly in HUD
+    },
+    onMensaToggle(active) {
+      mensaHighlights.setVisible(active);
     },
   });
 
@@ -128,11 +118,14 @@ async function boot(): Promise<void> {
     },
   });
 
-  // Apply initial URL hash state (time, weather, Bächle glow, initial camera/stop)
+  // Apply initial URL hash state (Day/Night, Drag Mode, Bächle, Mensas, initial camera/stop)
   const initial = hud.getInitialState();
-  atmosphere.setTime(initial.timeHours);
-  weather.set(initial.weather, true);
+  atmosphere.setMode(initial.mode, true);
+  cameraCtrl.setDragMode(initial.dragMode);
   hud.setBaechle(initial.baechleGlow);
+  hud.setMensaHighlight(initial.mensaHighlight);
+  mensaHighlights.setVisible(initial.mensaHighlight);
+  traffic.setNight(uniforms.night.value);
 
   let focusX = 0;
   let focusZ = 0;
@@ -169,9 +162,9 @@ async function boot(): Promise<void> {
   const targetVec = new THREE.Vector3();
   cameraCtrl.controls.getTarget(targetVec, false);
   atmosphere.update(0, camera, camera.position.distanceTo(targetVec));
-  weather.update(0, camera, renderer);
   landmarks.update(uniforms.night.value);
-  traffic.update(0, uniforms.night.value);
+  traffic.setNight(uniforms.night.value);
+  mensaHighlights.update(uniforms.time.value);
   hud.updateLabels(camera);
   renderer.render(scene, camera);
   hud.hideLoading();
@@ -244,26 +237,11 @@ async function boot(): Promise<void> {
 
   // Main animation loop
   let lastMs = performance.now();
-  let dayHours = initial.timeHours;
-  let shadowRefreshTimer = 0;
 
   const tick = (nowMs: number): void => {
     requestAnimationFrame(tick);
     const dt = Math.min(0.1, Math.max(0.001, (nowMs - lastMs) / 1000));
     lastMs = nowMs;
-
-    if (hud.isDayPlaying()) {
-      dayHours = (dayHours + dt * 0.75) % 24;
-      hud.setTime(dayHours, false);
-      atmosphere.setTime(dayHours);
-      shadowRefreshTimer += dt;
-      if (shadowRefreshTimer >= 0.08) {
-        shadowRefreshTimer = 0;
-        atmosphere.invalidateShadow();
-      }
-    } else {
-      dayHours = Number((document.getElementById('time-slider') as HTMLInputElement | null)?.value ?? dayHours);
-    }
 
     cameraCtrl.update(dt);
     guide?.update(dt);
@@ -272,11 +250,11 @@ async function boot(): Promise<void> {
     const targetDist = camera.position.distanceTo(targetVec);
 
     atmosphere.update(dt, camera, targetDist);
-    weather.update(dt, camera, renderer);
 
     const night = uniforms.night.value;
     landmarks.update(night);
-    traffic.update(dt, night);
+    traffic.setNight(night);
+    mensaHighlights.update(uniforms.time.value);
 
     hud.updateLabels(camera);
     renderer.render(scene, camera);

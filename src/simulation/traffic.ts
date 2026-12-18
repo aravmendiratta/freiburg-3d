@@ -16,7 +16,6 @@ interface GraphEdge {
   len: number;
   width: number;
   isBridge: boolean;
-  reverseIdx: number;
 }
 
 interface GraphNode {
@@ -30,12 +29,25 @@ interface RoutingGraph {
   edges: GraphEdge[];
 }
 
-const HASH_BUCKETS = 4096;
-const CAR_HASH_CELL = 14;
-const TRAM_TRAIL_LEN = 64;
-const TRAM_TRAIL_MASK = TRAM_TRAIL_LEN - 1;
+interface HeadsignSpec {
+  lineNum: string;
+  dest: string;
+  badgeColor: string;
+}
+
 const TRAM_SEG_COUNT = 4;
 const TRAM_SEG_SPACING = 7.2;
+
+const HEADSIGNS: readonly HeadsignSpec[] = [
+  { lineNum: '1', dest: 'Littenweiler', badgeColor: '#d32f2f' },
+  { lineNum: '1', dest: 'Landwasser', badgeColor: '#d32f2f' },
+  { lineNum: '1', dest: 'Hauptbahnhof', badgeColor: '#d32f2f' },
+  { lineNum: '2', dest: 'Günterstal', badgeColor: '#2e7d32' },
+  { lineNum: '2', dest: 'Zähringen', badgeColor: '#2e7d32' },
+  { lineNum: '3', dest: 'Vauban', badgeColor: '#ef6c00' },
+  { lineNum: '4', dest: 'Messe · Tech.Fak', badgeColor: '#1565c0' },
+  { lineNum: '5', dest: 'Rieselfeld', badgeColor: '#6a1b9a' },
+] as const;
 
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -51,6 +63,11 @@ const WIWILI_ROT = -0.342;
 const WIWILI_COS = Math.cos(WIWILI_ROT);
 const WIWILI_SIN = Math.sin(WIWILI_ROT);
 
+export interface TrafficController {
+  setNight(night: number): void;
+  setVisible(visible: boolean): void;
+}
+
 function sampleGroundOrBridge(
   x: number,
   z: number,
@@ -63,7 +80,6 @@ function sampleGroundOrBridge(
   const terrainY = heightAt(x, z);
   if (!isBridge) return terrainY;
 
-  // Match Wiwilíbrücke steel truss deck over the rail corridor
   const dx = x - WIWILI_X;
   const dz = z - WIWILI_Z;
   const lx = dx * WIWILI_COS - dz * WIWILI_SIN;
@@ -171,7 +187,6 @@ function buildGraph(
         len,
         width: line.w,
         isBridge,
-        reverseIdx: -1,
       });
       nodes[from].out.push(fwdIdx);
 
@@ -192,59 +207,13 @@ function buildGraph(
           len,
           width: line.w,
           isBridge,
-          reverseIdx: fwdIdx,
         });
-        edges[fwdIdx].reverseIdx = revIdx;
         nodes[to].out.push(revIdx);
       }
     }
   }
 
   return { nodes, edges };
-}
-
-function chooseNextEdge(
-  graph: RoutingGraph,
-  currentEdgeIdx: number,
-  rand: () => number,
-): number {
-  const edge = graph.edges[currentEdgeIdx];
-  const node = graph.nodes[edge.to];
-  const outs = node.out;
-  if (outs.length === 0) {
-    return edge.reverseIdx >= 0 ? edge.reverseIdx : currentEdgeIdx;
-  }
-  if (outs.length === 1) {
-    return outs[0];
-  }
-
-  let totalWeight = 0;
-  let validCount = 0;
-  for (let i = 0; i < outs.length; i++) {
-    const candIdx = outs[i];
-    const cand = graph.edges[candIdx];
-    const dot = edge.dx * cand.dx + edge.dz * cand.dz;
-    if (dot < -0.78 && outs.length > 1) continue;
-    const w = dot > 0.6 ? 4.0 : dot > 0.0 ? 1.8 : 0.7;
-    totalWeight += w;
-    validCount++;
-  }
-
-  if (validCount === 0) {
-    return outs[Math.floor(rand() * outs.length) % outs.length];
-  }
-
-  let pick = rand() * totalWeight;
-  for (let i = 0; i < outs.length; i++) {
-    const candIdx = outs[i];
-    const cand = graph.edges[candIdx];
-    const dot = edge.dx * cand.dx + edge.dz * cand.dz;
-    if (dot < -0.78 && outs.length > 1) continue;
-    const w = dot > 0.6 ? 4.0 : dot > 0.0 ? 1.8 : 0.7;
-    pick -= w;
-    if (pick <= 0) return candIdx;
-  }
-  return outs[0];
 }
 
 function createMulberry32(seed: number): () => number {
@@ -273,6 +242,55 @@ function createShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createHeadsignAtlas(): THREE.CanvasTexture {
+  const rowW = 512;
+  const rowH = 128;
+  const c = document.createElement('canvas');
+  c.width = rowW;
+  c.height = rowH * HEADSIGNS.length;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#0c0f14';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  for (let i = 0; i < HEADSIGNS.length; i++) {
+    const spec = HEADSIGNS[i];
+    const y0 = i * rowH;
+
+    // LED panel housing background & bezel
+    ctx.fillStyle = '#141922';
+    ctx.fillRect(6, y0 + 6, rowW - 12, rowH - 12);
+    ctx.strokeStyle = '#333b48';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, y0 + 8, rowW - 16, rowH - 16);
+
+    // VAG line badge pill on left
+    ctx.fillStyle = spec.badgeColor;
+    ctx.beginPath();
+    ctx.roundRect(18, y0 + 18, 86, rowH - 36, 14);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 58px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(spec.lineNum, 61, y0 + rowH * 0.52);
+
+    // Glowing amber VAG matrix text on right
+    ctx.fillStyle = '#ffd56a';
+    ctx.font = '700 44px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(spec.dest, 122, y0 + rowH * 0.52, rowW - 144);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function normalizeGeom(raw: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = raw.index !== null ? raw.toNonIndexed() : raw;
   if (g !== raw) raw.dispose();
@@ -289,7 +307,6 @@ function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 function makeTramUpperGeom(): THREE.BufferGeometry {
-  // White upper passenger cabin + white roof HVAC pod + front destination visor
   const upper = new THREE.BoxGeometry(2.36, 1.38, 6.55);
   upper.translate(0, 2.34, 0);
   const roof = new THREE.BoxGeometry(2.24, 0.16, 6.35);
@@ -307,7 +324,6 @@ function makeTramUpperGeom(): THREE.BufferGeometry {
 }
 
 function makeTramLowerGeom(): THREE.BufferGeometry {
-  // VAG Freiburg crimson lower skirt + bogie apron + bellows connector
   const skirt = new THREE.BoxGeometry(2.38, 1.18, 6.62);
   skirt.translate(0, 1.06, 0);
   const chassis = new THREE.BoxGeometry(1.88, 0.42, 6.2);
@@ -322,8 +338,8 @@ function makeTramWindowsGeom(): THREE.BufferGeometry {
   sideL.translate(-1.17, 2.26, 0);
   const sideR = new THREE.BoxGeometry(0.08, 1.02, 5.75);
   sideR.translate(1.17, 2.26, 0);
-  const windshield = new THREE.BoxGeometry(1.92, 1.04, 0.1);
-  windshield.translate(0, 2.24, 3.27);
+  const windshield = new THREE.BoxGeometry(1.92, 0.88, 0.1);
+  windshield.translate(0, 2.16, 3.27);
   return mergeParts([normalizeGeom(sideL), normalizeGeom(sideR), normalizeGeom(windshield)]);
 }
 
@@ -402,12 +418,134 @@ function setupInstanced(
   return mesh;
 }
 
+function pickHeadsignIndex(x: number, z: number, fx: number, fz: number): number {
+  const toHbfX = -744 - x;
+  const toHbfZ = -232 - z;
+  const headingToHbf = toHbfX * fx + toHbfZ * fz;
+
+  // Center & Stühlingerbrucke approaching Hauptbahnhof
+  if (Math.hypot(x + 620, z + 150) < 340 && headingToHbf > 45 && fz < -0.15) {
+    return 2; // 1 Hauptbahnhof
+  }
+
+  // East Dreisam / Littenweiler corridor
+  if (x > 260 && z > -200 && z < 2000) {
+    return fx >= -0.1 ? 0 : 1; // 1 Littenweiler <-> 1 Landwasser
+  }
+
+  // Technical Faculty / Messe branch
+  if (z < -950 && x < -450 && x > -2100) {
+    return fz <= 0.1 ? 6 : 4; // 4 Messe · Tech.Fak <-> 2 Zähringen
+  }
+
+  // Northwest Mooswald / Landwasser / StuSie branch
+  if (x <= -1850 && z < 150) {
+    return fx <= 0.1 ? 1 : 0; // 1 Landwasser <-> 1 Littenweiler
+  }
+
+  // North Zähringen corridor
+  if (z < -550 && x >= -450) {
+    return fz <= 0 ? 4 : 3; // 2 Zähringen <-> 2 Günterstal
+  }
+
+  // Southwest Vauban corridor
+  if (z > 650 && x < -420) {
+    return fz >= -0.1 || fx < -0.3 ? 5 : 2; // 3 Vauban <-> 1 Hauptbahnhof
+  }
+
+  // South Günterstal corridor
+  if (z > 650 && x >= -420) {
+    return fz >= 0 ? 3 : 4; // 2 Günterstal <-> 2 Zähringen
+  }
+
+  // West Haslach / Rieselfeld corridor
+  if (x < -900 && z >= -200 && z <= 650) {
+    return fx <= 0 ? 7 : 2; // 5 Rieselfeld <-> 1 Hauptbahnhof
+  }
+
+  // Central Altstadt hubs: choose by heading azimuth
+  if (Math.abs(fx) >= Math.abs(fz)) {
+    return fx >= 0 ? 0 : 7; // Eastbound -> 1 Littenweiler, Westbound -> 5 Rieselfeld
+  }
+  return fz >= 0 ? 5 : 6; // Southbound -> 3 Vauban, Northbound -> 4 Messe · Tech.Fak
+}
+
+interface PolySample {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+  pitch: number;
+}
+
+function buildPolylineSamples(line: CityLine, heightAt: TerrainSampler): {
+  cumLen: Float32Array;
+  pts: [number, number][];
+  yPts: Float32Array;
+  totalLen: number;
+} {
+  const pts = line.p;
+  const n = pts.length;
+  const cumLen = new Float32Array(n);
+  const yPts = new Float32Array(n);
+  const isBridge = line.b === 1;
+  const yStart = heightAt(pts[0][0], pts[0][1]);
+  const yEnd = heightAt(pts[n - 1][0], pts[n - 1][1]);
+  yPts[0] = sampleGroundOrBridge(pts[0][0], pts[0][1], isBridge, yStart, yEnd, 0, heightAt);
+
+  for (let i = 1; i < n; i++) {
+    const segLen = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    cumLen[i] = cumLen[i - 1] + segLen;
+    yPts[i] = sampleGroundOrBridge(
+      pts[i][0],
+      pts[i][1],
+      isBridge,
+      yStart,
+      yEnd,
+      i / (n - 1),
+      heightAt,
+    );
+  }
+  return { cumLen, pts, yPts, totalLen: cumLen[n - 1] };
+}
+
+function sampleAlongPoly(
+  cumLen: Float32Array,
+  pts: [number, number][],
+  yPts: Float32Array,
+  dist: number,
+  forward: boolean,
+): PolySample {
+  const maxD = cumLen[cumLen.length - 1];
+  const d = Math.max(0, Math.min(maxD, dist));
+  let idx = 0;
+  while (idx < cumLen.length - 2 && cumLen[idx + 1] < d) idx++;
+  const segLen = Math.max(1e-4, cumLen[idx + 1] - cumLen[idx]);
+  const t = (d - cumLen[idx]) / segLen;
+  const p0 = pts[idx];
+  const p1 = pts[idx + 1];
+  const x = p0[0] + (p1[0] - p0[0]) * t;
+  const z = p0[1] + (p1[1] - p0[1]) * t;
+  const y = yPts[idx] + (yPts[idx + 1] - yPts[idx]) * t;
+  const dir = forward ? 1 : -1;
+  const dx = ((p1[0] - p0[0]) / segLen) * dir;
+  const dz = ((p1[1] - p0[1]) / segLen) * dir;
+  const pitch = -Math.atan2((yPts[idx + 1] - yPts[idx]) * dir, segLen);
+  return { x, y, z, dx, dz, pitch };
+}
+
+/**
+ * Populates static VAG Freiburg articulated trams (with readable front LED route
+ * headsigns), parked/lined cars, cyclists, and plaza pedestrians with zero
+ * per-frame CPU simulation overhead.
+ */
 export function createTraffic(
   scene: THREE.Scene,
   city: CityData,
   heightAt: TerrainSampler,
   lite: boolean,
-): { update(dt: number, night: number): void; setVisible(visible: boolean): void } {
+): TrafficController {
   const root = new THREE.Group();
   root.name = 'freiburg-traffic';
   scene.add(root);
@@ -422,51 +560,6 @@ export function createTraffic(
     depthWrite: false,
     opacity: 0.42,
   });
-
-  // Build routing graphs from city.lines
-  const tramGraph = buildGraph(city.lines, heightAt, {
-    match: (l) => l.k === 'tram',
-    snapDist: 1.2,
-    respectOneway: true,
-  });
-  const cycleGraph = buildGraph(city.lines, heightAt, {
-    match: (l) => l.k === 'cycle' || (l.k === 'path' && l.w >= 2.2),
-    snapDist: 2.2,
-    respectOneway: false,
-    maxSlope: 0.16,
-  });
-  const roadGraph = buildGraph(city.lines, heightAt, {
-    match: (l) => l.k === 'road' && l.w >= 3.5,
-    snapDist: 2.2,
-    respectOneway: true,
-  });
-  const walkGraph = buildGraph(city.lines, heightAt, {
-    match: (l) => l.k === 'walk' || l.k === 'path',
-    snapDist: 2.4,
-    respectOneway: false,
-    maxSlope: 0.24,
-  });
-
-  // =========================================================================
-  // 1. VAG FREIBURG TRAMS (18 desktop / 10 lite, 4 articulated segments each)
-  // =========================================================================
-  const tramCount = tramGraph.edges.length > 0 ? (lite ? 10 : 18) : 0;
-  const tramSegTotal = tramCount * TRAM_SEG_COUNT;
-  const tramEdge = new Int32Array(tramCount);
-  const tramDist = new Float32Array(tramCount);
-  const tramSpeed = new Float32Array(tramCount);
-  const tramCruise = new Float32Array(tramCount);
-  const tramTrailX = new Float32Array(tramCount * TRAM_TRAIL_LEN);
-  const tramTrailY = new Float32Array(tramCount * TRAM_TRAIL_LEN);
-  const tramTrailZ = new Float32Array(tramCount * TRAM_TRAIL_LEN);
-  const tramTrailHead = new Int32Array(tramCount);
-  const tramLastX = new Float32Array(tramCount);
-  const tramLastZ = new Float32Array(tramCount);
-  const tramHeadX = new Float32Array(tramCount);
-  const tramHeadY = new Float32Array(tramCount);
-  const tramHeadZ = new Float32Array(tramCount);
-  const tramDirX = new Float32Array(tramCount);
-  const tramDirZ = new Float32Array(tramCount);
 
   const tramWinMat = new THREE.MeshStandardMaterial({
     color: '#202830',
@@ -487,145 +580,323 @@ export function createTraffic(
     emissive: '#ff281e',
     emissiveIntensity: 0.1,
   });
-
-  let tramLowerMesh: THREE.InstancedMesh | null = null;
-  let tramUpperMesh: THREE.InstancedMesh | null = null;
-  let tramWinMesh: THREE.InstancedMesh | null = null;
-  let tramHeadMesh: THREE.InstancedMesh | null = null;
-  let tramTailMesh: THREE.InstancedMesh | null = null;
-  let tramShadowMesh: THREE.InstancedMesh | null = null;
-
-  const advanceTramHead = (i: number, stepDist: number): void => {
-    let eIdx = tramEdge[i];
-    let d = tramDist[i] + stepDist;
-    let edge = tramGraph.edges[eIdx];
-    let guard = 0;
-    while (d > edge.len && guard < 12) {
-      d -= edge.len;
-      eIdx = chooseNextEdge(tramGraph, eIdx, rand);
-      edge = tramGraph.edges[eIdx];
-      guard++;
-    }
-    if (d > edge.len) d = edge.len;
-    tramEdge[i] = eIdx;
-    tramDist[i] = d;
-    const t = d / edge.len;
-    const x = edge.ax + edge.dx * d;
-    const z = edge.az + edge.dz * d;
-    const y = edge.ay + (edge.by - edge.ay) * t;
-    tramHeadX[i] = x;
-    tramHeadY[i] = y;
-    tramHeadZ[i] = z;
-    tramDirX[i] = edge.dx;
-    tramDirZ[i] = edge.dz;
-
-    if (Math.hypot(x - tramLastX[i], z - tramLastZ[i]) >= 0.9) {
-      const nextHead = (tramTrailHead[i] + 1) & TRAM_TRAIL_MASK;
-      tramTrailHead[i] = nextHead;
-      const slot = i * TRAM_TRAIL_LEN + nextHead;
-      tramTrailX[slot] = x;
-      tramTrailY[slot] = y;
-      tramTrailZ[slot] = z;
-      tramLastX[i] = x;
-      tramLastZ[i] = z;
-    }
-  };
-
-  if (tramCount > 0) {
-    tramLowerMesh = setupInstanced(
-      root,
-      makeTramLowerGeom(),
-      new THREE.MeshStandardMaterial({ color: '#c8232c', roughness: 0.45, metalness: 0.12 }),
-      tramSegTotal,
-    );
-    tramUpperMesh = setupInstanced(
-      root,
-      makeTramUpperGeom(),
-      new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.42, metalness: 0.08 }),
-      tramSegTotal,
-    );
-    tramWinMesh = setupInstanced(root, makeTramWindowsGeom(), tramWinMat, tramSegTotal);
-    tramHeadMesh = setupInstanced(
-      root,
-      makeDualLightGeom(3.32, 0.85, 0.78, 0.15),
-      headlightMat,
-      tramCount,
-    );
-    tramTailMesh = setupInstanced(
-      root,
-      makeDualLightGeom(-3.32, 0.85, 0.78, 0.14),
-      taillightMat,
-      tramCount,
-    );
-    tramShadowMesh = setupInstanced(root, shadowGeom, shadowMat, tramSegTotal);
-
-    // Pre-populate each tram's trail ring buffer along the track
-    for (let i = 0; i < tramCount; i++) {
-      const eIdx = Math.floor(rand() * tramGraph.edges.length) % tramGraph.edges.length;
-      const edge = tramGraph.edges[eIdx];
-      tramEdge[i] = eIdx;
-      tramDist[i] = rand() * edge.len;
-      tramCruise[i] = 9.2 + rand() * 3.0;
-      tramSpeed[i] = tramCruise[i];
-
-      const t = tramDist[i] / edge.len;
-      const sx = edge.ax + edge.dx * tramDist[i];
-      const sz = edge.az + edge.dz * tramDist[i];
-      const sy = edge.ay + (edge.by - edge.ay) * t;
-      for (let k = 0; k < TRAM_TRAIL_LEN; k++) {
-        const slot = i * TRAM_TRAIL_LEN + k;
-        tramTrailX[slot] = sx;
-        tramTrailY[slot] = sy;
-        tramTrailZ[slot] = sz;
-      }
-      tramLastX[i] = sx;
-      tramLastZ[i] = sz;
-      tramHeadX[i] = sx;
-      tramHeadY[i] = sy;
-      tramHeadZ[i] = sz;
-      for (let step = 0; step < 36; step++) {
-        advanceTramHead(i, 0.95);
-      }
-    }
-  }
-
-  // =========================================================================
-  // 2. FREIBURG CYCLISTS (240 desktop / 100 lite)
-  // =========================================================================
-  const cycleCount = cycleGraph.edges.length > 0 ? (lite ? 100 : 240) : 0;
-  const cycEdge = new Int32Array(cycleCount);
-  const cycDist = new Float32Array(cycleCount);
-  const cycSpeed = new Float32Array(cycleCount);
-  const cycSideOff = new Float32Array(cycleCount);
-
   const bikeLightMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     roughness: 0.2,
     emissive: '#fff4d4',
     emissiveIntensity: 0.15,
   });
+  const headsignAtlas = createHeadsignAtlas();
+  const headsignMat = new THREE.MeshStandardMaterial({
+    map: headsignAtlas,
+    emissiveMap: headsignAtlas,
+    emissive: '#ffffff',
+    emissiveIntensity: 0.62,
+    roughness: 0.28,
+    metalness: 0.05,
+  });
 
-  let cycFrameMesh: THREE.InstancedMesh | null = null;
-  let cycJacketMesh: THREE.InstancedMesh | null = null;
-  let cycHeadMesh: THREE.InstancedMesh | null = null;
-  let cycLightMesh: THREE.InstancedMesh | null = null;
-  let cycShadowMesh: THREE.InstancedMesh | null = null;
-
-  // Prefer cycle-tagged edges & Wiwilíbrücke area for cyclist spawning
-  const cycleOnlyIndices: number[] = [];
-  for (let i = 0; i < cycleGraph.edges.length; i++) {
-    const e = cycleGraph.edges[i];
-    if (e.isBridge || e.width >= 2.0) cycleOnlyIndices.push(i);
+  // =========================================================================
+  // 1. STATIC VAG FREIBURG TRAMS ACROSS EVERY ROUTE + FRONT LED HEADSIGNS
+  // =========================================================================
+  interface PlacedTram {
+    segments: PolySample[];
+    headsignIdx: number;
   }
 
+  // 1a. Stitch connected tramGraph paths at iconic city hubs so short downtown
+  // OSM segments (Bertoldsbrunnen, Hauptbahnhof, University, Stühlingerbrücke)
+  // always showcase articulated trams with crisp front LED headsigns.
+  const tramGraph = buildGraph(city.lines, heightAt, {
+    match: (l) => l.k === 'tram',
+    snapDist: 1.8,
+    respectOneway: true,
+  });
+
+  const placedTrams: PlacedTram[] = [];
+  const maxTrams = lite ? 36 : 68;
+  const minTramGapSq = 68 * 68;
+  const trainLen = (TRAM_SEG_COUNT - 1) * TRAM_SEG_SPACING;
+
+  const isClearForTram = (x: number, z: number): boolean => {
+    for (let j = 0; j < placedTrams.length; j++) {
+      const other = placedTrams[j].segments[0];
+      const rx = x - other.x;
+      const rz = z - other.z;
+      if (rx * rx + rz * rz < minTramGapSq) return false;
+    }
+    return true;
+  };
+
+  const TRAM_HUBS: readonly [number, number][] = [
+    [-195, 130],   // Bertoldsbrunnen / Kaiser-Joseph-Straße
+    [-215, 215],   // Martinstor / Bertoldstraße south
+    [-675, -195],  // Hauptbahnhof Stühlingerbrücke overpass
+    [-555, -80],   // Hauptbahnhof East approach / Stadttheater
+    [-435, 95],    // Bertoldstraße / University
+    [-1280, -1720],// Technical Faculty / Messe
+    [-2380, -1350],// StuSie / Sundgauallee
+    [-1950, 2180], // Vauban Allee
+    [1610, 977],   // Oberau / MusiKantine
+    [2950, 1480],  // Littenweiler
+  ];
+
+  for (let hi = 0; hi < TRAM_HUBS.length && placedTrams.length < maxTrams; hi++) {
+    const [hx, hz] = TRAM_HUBS[hi];
+    let bestEdge = -1;
+    let bestD2 = 180 * 180;
+    for (let ei = 0; ei < tramGraph.edges.length; ei++) {
+      const e = tramGraph.edges[ei];
+      const mx = e.ax + e.dx * e.len * 0.5;
+      const mz = e.az + e.dz * e.len * 0.5;
+      const d2 = (mx - hx) * (mx - hx) + (mz - hz) * (mz - hz);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestEdge = ei;
+      }
+    }
+    if (bestEdge < 0) continue;
+
+    // Walk smoothly downstream along connected tramGraph edges (~34 m total)
+    const first = tramGraph.edges[bestEdge];
+    const pts: [number, number][] = [[first.ax, first.az], [first.bx, first.bz]];
+    const yPtsArr: number[] = [first.ay, first.by];
+    const cumArr: number[] = [0, first.len];
+    let totalLen = first.len;
+    let curIdx = bestEdge;
+    let steps = 0;
+    while (totalLen < trainLen + 10 && steps < 12) {
+      steps++;
+      const cur = tramGraph.edges[curIdx];
+      const outs = tramGraph.nodes[cur.to].out;
+      let nextIdx = -1;
+      let bestDot = 0.5;
+      for (let oi = 0; oi < outs.length; oi++) {
+        const candIdx = outs[oi];
+        const cand = tramGraph.edges[candIdx];
+        const dot = cur.dx * cand.dx + cur.dz * cand.dz;
+        if (dot > bestDot) {
+          bestDot = dot;
+          nextIdx = candIdx;
+        }
+      }
+      if (nextIdx < 0) break;
+      const nxt = tramGraph.edges[nextIdx];
+      totalLen += nxt.len;
+      pts.push([nxt.bx, nxt.bz]);
+      yPtsArr.push(nxt.by);
+      cumArr.push(totalLen);
+      curIdx = nextIdx;
+    }
+    if (totalLen < trainLen + 3) continue;
+
+    const cumLen = Float32Array.from(cumArr);
+    const yPts = Float32Array.from(yPtsArr);
+    const dLead = totalLen - 1.2;
+    const lead = sampleAlongPoly(cumLen, pts, yPts, dLead, true);
+    if (!isClearForTram(lead.x, lead.z)) continue;
+
+    const segments: PolySample[] = [];
+    let valid = true;
+    for (let s = 0; s < TRAM_SEG_COUNT; s++) {
+      const segD = dLead - s * TRAM_SEG_SPACING;
+      if (segD < 0.5) {
+        valid = false;
+        break;
+      }
+      segments.push(sampleAlongPoly(cumLen, pts, yPts, segD, true));
+    }
+    if (!valid) continue;
+
+    placedTrams.push({
+      segments,
+      headsignIdx: pickHeadsignIndex(lead.x, lead.z, lead.dx, lead.dz),
+    });
+  }
+
+  // 1b. Multi-pass round-robin across every long tram corridor
+  const tramLines = city.lines
+    .filter((l) => l.k === 'tram' && l.p.length >= 2)
+    .map((line) => ({ line, poly: buildPolylineSamples(line, heightAt) }))
+    .filter((item) => item.poly.totalLen >= 45)
+    .sort((a, b) => b.poly.totalLen - a.poly.totalLen);
+
+  const tramInterval = lite ? 420 : 340;
+  const maxPasses = 5;
+
+  for (let pass = 0; pass < maxPasses && placedTrams.length < maxTrams; pass++) {
+    for (let li = 0; li < tramLines.length && placedTrams.length < maxTrams; li++) {
+      const { line, poly } = tramLines[li];
+      const startPad = trainLen + 26;
+      if (poly.totalLen < startPad + 16) continue;
+
+      const offsetDist = startPad + ((li % 3) * 68) + pass * tramInterval;
+      if (offsetDist > poly.totalLen - 12) continue;
+
+      const forward = line.o === 1 ? true : ((pass + li) & 1) === 0;
+      const dLead = forward ? offsetDist : poly.totalLen - offsetDist;
+      const lead = sampleAlongPoly(poly.cumLen, poly.pts, poly.yPts, dLead, forward);
+      if (!isClearForTram(lead.x, lead.z)) continue;
+
+      const segments: PolySample[] = [];
+      let valid = true;
+      for (let s = 0; s < TRAM_SEG_COUNT; s++) {
+        const backDist = s * TRAM_SEG_SPACING;
+        const segD = forward ? dLead - backDist : dLead + backDist;
+        if (segD < 2 || segD > poly.totalLen - 2) {
+          valid = false;
+          break;
+        }
+        segments.push(sampleAlongPoly(poly.cumLen, poly.pts, poly.yPts, segD, forward));
+      }
+      if (!valid) continue;
+
+      placedTrams.push({
+        segments,
+        headsignIdx: pickHeadsignIndex(lead.x, lead.z, lead.dx, lead.dz),
+      });
+    }
+  }
+
+  if (placedTrams.length > 0) {
+    const tramCount = placedTrams.length;
+    const tramSegTotal = tramCount * TRAM_SEG_COUNT;
+    const tramLowerMesh = setupInstanced(
+      root,
+      makeTramLowerGeom(),
+      new THREE.MeshStandardMaterial({ color: '#c8232c', roughness: 0.45, metalness: 0.12 }),
+      tramSegTotal,
+    );
+    const tramUpperMesh = setupInstanced(
+      root,
+      makeTramUpperGeom(),
+      new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.42, metalness: 0.08 }),
+      tramSegTotal,
+    );
+    const tramWinMesh = setupInstanced(root, makeTramWindowsGeom(), tramWinMat, tramSegTotal);
+    const tramHeadMesh = setupInstanced(
+      root,
+      makeDualLightGeom(3.32, 0.85, 0.78, 0.15),
+      headlightMat,
+      tramCount,
+    );
+    const tramTailMesh = setupInstanced(
+      root,
+      makeDualLightGeom(-3.32, 0.85, 0.78, 0.14),
+      taillightMat,
+      tramCount,
+    );
+    const tramShadowMesh = setupInstanced(root, shadowGeom, shadowMat, tramSegTotal);
+
+    const signBoxGeom = new THREE.BoxGeometry(2.36, 0.62, 0.16);
+    signBoxGeom.translate(0, 2.94, 3.25);
+    const tramSignBoxMesh = setupInstanced(
+      root,
+      signBoxGeom,
+      new THREE.MeshStandardMaterial({ color: '#1b2028', roughness: 0.55, metalness: 0.2 }),
+      tramCount,
+    );
+
+    const headsignParts: THREE.BufferGeometry[] = [];
+    const nSigns = HEADSIGNS.length;
+
+    for (let i = 0; i < tramCount; i++) {
+      const tram = placedTrams[i];
+      for (let s = 0; s < TRAM_SEG_COUNT; s++) {
+        const seg = tram.segments[s];
+        const yaw = Math.atan2(seg.dx, seg.dz);
+        const instIdx = i * TRAM_SEG_COUNT + s;
+
+        _pos.set(seg.x, seg.y, seg.z);
+        _euler.set(seg.pitch, yaw, 0, 'YXZ');
+        _quat.setFromEuler(_euler);
+        _scale.set(1, 1, 1);
+        _mat4.compose(_pos, _quat, _scale);
+
+        tramLowerMesh.setMatrixAt(instIdx, _mat4);
+        tramUpperMesh.setMatrixAt(instIdx, _mat4);
+        tramWinMesh.setMatrixAt(instIdx, _mat4);
+
+        if (s === 0) {
+          tramHeadMesh.setMatrixAt(i, _mat4);
+          tramSignBoxMesh.setMatrixAt(i, _mat4);
+
+          // Bake world-positioned glowing LED front destination board into single batched mesh
+          const quad = new THREE.PlaneGeometry(2.26, 0.56);
+          quad.translate(0, 2.94, 3.345);
+          quad.applyMatrix4(_mat4);
+          const uv = quad.attributes.uv;
+          const vTop = 1 - tram.headsignIdx / nSigns - 0.003;
+          const vBot = 1 - (tram.headsignIdx + 1) / nSigns + 0.003;
+          for (let vi = 0; vi < uv.count; vi++) {
+            const rawV = uv.getY(vi);
+            uv.setY(vi, THREE.MathUtils.lerp(vBot, vTop, rawV));
+          }
+          headsignParts.push(quad.index ? quad.toNonIndexed() : quad);
+          if (quad.index) quad.dispose();
+        }
+        if (s === TRAM_SEG_COUNT - 1) {
+          tramTailMesh.setMatrixAt(i, _mat4);
+        }
+
+        _pos.set(seg.x, seg.y + 0.08, seg.z);
+        _euler.set(0, yaw, 0);
+        _quat.setFromEuler(_euler);
+        _scale.set(2.9, 1, 7.1);
+        _mat4.compose(_pos, _quat, _scale);
+        tramShadowMesh.setMatrixAt(instIdx, _mat4);
+      }
+    }
+
+    tramLowerMesh.instanceMatrix.needsUpdate = true;
+    tramUpperMesh.instanceMatrix.needsUpdate = true;
+    tramWinMesh.instanceMatrix.needsUpdate = true;
+    tramHeadMesh.instanceMatrix.needsUpdate = true;
+    tramTailMesh.instanceMatrix.needsUpdate = true;
+    tramSignBoxMesh.instanceMatrix.needsUpdate = true;
+    tramShadowMesh.instanceMatrix.needsUpdate = true;
+
+    if (headsignParts.length > 0) {
+      const mergedSigns = mergeGeometries(headsignParts, false);
+      for (let i = 0; i < headsignParts.length; i++) headsignParts[i].dispose();
+      const signMesh = new THREE.Mesh(mergedSigns, headsignMat);
+      signMesh.name = 'vag-tram-headsigns';
+      signMesh.frustumCulled = false;
+      root.add(signMesh);
+    }
+  }
+
+  // Build static routing pools for cyclists, parked cars, and pedestrians
+  const cycleGraph = buildGraph(city.lines, heightAt, {
+    match: (l) => l.k === 'cycle' || (l.k === 'path' && l.w >= 2.2),
+    snapDist: 2.2,
+    respectOneway: false,
+    maxSlope: 0.16,
+  });
+  const roadGraph = buildGraph(city.lines, heightAt, {
+    match: (l) => l.k === 'road' && l.w >= 3.5,
+    snapDist: 2.2,
+    respectOneway: true,
+  });
+  const walkGraph = buildGraph(city.lines, heightAt, {
+    match: (l) => l.k === 'walk' || l.k === 'path',
+    snapDist: 2.4,
+    respectOneway: false,
+    maxSlope: 0.24,
+  });
+
+  // =========================================================================
+  // 2. STATIC FREIBURG CYCLISTS
+  // =========================================================================
+  const cycleCount = cycleGraph.edges.length > 0 ? (lite ? 110 : 240) : 0;
   if (cycleCount > 0) {
-    cycFrameMesh = setupInstanced(
+    const cycFrameMesh = setupInstanced(
       root,
       makeBikeFrameGeom(),
       new THREE.MeshStandardMaterial({ color: '#2b3238', roughness: 0.52, metalness: 0.55 }),
       cycleCount,
     );
-    cycJacketMesh = setupInstanced(
+    const cycJacketMesh = setupInstanced(
       root,
       makeCyclistBodyGeom(),
       new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.78 }),
@@ -633,7 +904,7 @@ export function createTraffic(
     );
     const helmGeom = new THREE.SphereGeometry(0.15, 7, 6);
     helmGeom.translate(0, 1.56, 0.1);
-    cycHeadMesh = setupInstanced(
+    const cycHeadMesh = setupInstanced(
       root,
       helmGeom,
       new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 }),
@@ -641,495 +912,155 @@ export function createTraffic(
     );
     const tinyLight = new THREE.BoxGeometry(0.09, 0.08, 0.12);
     tinyLight.translate(0, 0.96, 0.44);
-    cycLightMesh = setupInstanced(root, tinyLight, bikeLightMat, cycleCount);
-    cycShadowMesh = setupInstanced(root, shadowGeom, shadowMat, cycleCount);
+    const cycLightMesh = setupInstanced(root, tinyLight, bikeLightMat, cycleCount);
+    const cycShadowMesh = setupInstanced(root, shadowGeom, shadowMat, cycleCount);
 
-    const jacketPalette = [
-      '#2c5d8a',
-      '#c2523e',
-      '#d49d35',
-      '#3c7a5c',
-      '#7a3846',
-      '#414852',
-      '#2f7b85',
-      '#bf6d3b',
-    ];
+    const priorityEdges: number[] = [];
+    for (let i = 0; i < cycleGraph.edges.length; i++) {
+      const e = cycleGraph.edges[i];
+      if (e.isBridge || e.width >= 2.0) priorityEdges.push(i);
+    }
+
+    const jacketPalette = ['#2c5d8a', '#c2523e', '#d49d35', '#3c7a5c', '#7a3846', '#414852', '#2f7b85', '#bf6d3b'];
     const helmetPalette = ['#e5e7eb', '#272b30', '#d4a13c', '#3c6e91', '#b8483c'];
 
     for (let i = 0; i < cycleCount; i++) {
-      const pool = cycleOnlyIndices.length > 0 && rand() < 0.85 ? cycleOnlyIndices : null;
+      const pool = priorityEdges.length > 0 && rand() < 0.85 ? priorityEdges : null;
       const eIdx = pool
         ? pool[Math.floor(rand() * pool.length) % pool.length]
         : Math.floor(rand() * cycleGraph.edges.length) % cycleGraph.edges.length;
       const edge = cycleGraph.edges[eIdx];
-      cycEdge[i] = eIdx;
-      cycDist[i] = rand() * edge.len;
-      cycSpeed[i] = 4.2 + rand() * 2.4;
-      cycSideOff[i] = Math.min(0.85, edge.width * 0.24) * (0.75 + rand() * 0.4);
+      const d = rand() * edge.len;
+      const t = d / edge.len;
+      const off = Math.min(0.85, edge.width * 0.24) * (0.75 + rand() * 0.4);
+      const x = edge.ax + edge.dx * d - edge.dz * off;
+      const z = edge.az + edge.dz * d + edge.dx * off;
+      const y = edge.ay + (edge.by - edge.ay) * t;
+      const yaw = Math.atan2(edge.dx, edge.dz);
+      const pitch = -Math.atan2(edge.by - edge.ay, edge.len);
+
+      _pos.set(x, y, z);
+      _euler.set(pitch, yaw, 0, 'YXZ');
+      _quat.setFromEuler(_euler);
+      _scale.set(1, 1, 1);
+      _mat4.compose(_pos, _quat, _scale);
+
+      cycFrameMesh.setMatrixAt(i, _mat4);
+      cycJacketMesh.setMatrixAt(i, _mat4);
+      cycHeadMesh.setMatrixAt(i, _mat4);
+      cycLightMesh.setMatrixAt(i, _mat4);
 
       _color.set(jacketPalette[i % jacketPalette.length]);
       cycJacketMesh.setColorAt(i, _color);
       _color.set(helmetPalette[i % helmetPalette.length]);
       cycHeadMesh.setColorAt(i, _color);
+
+      _pos.set(x, y + 0.06, z);
+      _euler.set(0, yaw, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(0.75, 1, 1.55);
+      _mat4.compose(_pos, _quat, _scale);
+      cycShadowMesh.setMatrixAt(i, _mat4);
     }
+
+    cycFrameMesh.instanceMatrix.needsUpdate = true;
+    cycJacketMesh.instanceMatrix.needsUpdate = true;
+    cycHeadMesh.instanceMatrix.needsUpdate = true;
+    cycLightMesh.instanceMatrix.needsUpdate = true;
+    cycShadowMesh.instanceMatrix.needsUpdate = true;
     if (cycJacketMesh.instanceColor) cycJacketMesh.instanceColor.needsUpdate = true;
     if (cycHeadMesh.instanceColor) cycHeadMesh.instanceColor.needsUpdate = true;
   }
 
   // =========================================================================
-  // 3. QUEUEING CARS (350 desktop / 160 lite) with Spatial-Hash Gap-Braking
+  // 3. STATIC CARS ON MAJOR STREETS (NON-OVERLAPPING)
   // =========================================================================
-  const carCount = roadGraph.edges.length > 0 ? (lite ? 160 : 350) : 0;
-  const carEdge = new Int32Array(carCount);
-  const carDist = new Float32Array(carCount);
-  const carSpeed = new Float32Array(carCount);
-  const carCruise = new Float32Array(carCount);
-  const carX = new Float32Array(carCount);
-  const carY = new Float32Array(carCount);
-  const carZ = new Float32Array(carCount);
-  const carDirX = new Float32Array(carCount);
-  const carDirZ = new Float32Array(carCount);
-  const carYaw = new Float32Array(carCount);
-  const carPitch = new Float32Array(carCount);
-  const hashHead = new Int32Array(HASH_BUCKETS);
-  const hashNext = new Int32Array(carCount);
+  const maxCars = roadGraph.edges.length > 0 ? (lite ? 140 : 280) : 0;
+  if (maxCars > 0) {
+    const wideRoadIndices: number[] = [];
+    for (let i = 0; i < roadGraph.edges.length; i++) {
+      if (roadGraph.edges[i].width >= 6.5) wideRoadIndices.push(i);
+    }
+    const carPalette = ['#d8dde2', '#3b424c', '#243347', '#edece6', '#7a2828', '#2f4d3d', '#8b8f94', '#b3583a', '#23272e'];
 
-  let carBodyMesh: THREE.InstancedMesh | null = null;
-  let carCabinMesh: THREE.InstancedMesh | null = null;
-  let carHeadMesh: THREE.InstancedMesh | null = null;
-  let carTailMesh: THREE.InstancedMesh | null = null;
-  let carShadowMesh: THREE.InstancedMesh | null = null;
-
-  const wideRoadIndices: number[] = [];
-  for (let i = 0; i < roadGraph.edges.length; i++) {
-    if (roadGraph.edges[i].width >= 6.0) wideRoadIndices.push(i);
-  }
-
-  if (carCount > 0) {
-    carBodyMesh = setupInstanced(
-      root,
-      makeCarBodyGeom(),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.34, metalness: 0.45 }),
-      carCount,
-    );
-    const cabinGeom = new THREE.BoxGeometry(1.52, 0.56, 2.05);
-    cabinGeom.translate(0, 1.14, -0.18);
-    carCabinMesh = setupInstanced(
-      root,
-      cabinGeom,
-      new THREE.MeshStandardMaterial({ color: '#1f2832', roughness: 0.14, metalness: 0.78 }),
-      carCount,
-    );
-    carHeadMesh = setupInstanced(
-      root,
-      makeDualLightGeom(2.09, 0.62, 0.64, 0.12),
-      headlightMat,
-      carCount,
-    );
-    carTailMesh = setupInstanced(
-      root,
-      makeDualLightGeom(-2.09, 0.66, 0.64, 0.12),
-      taillightMat,
-      carCount,
-    );
-    carShadowMesh = setupInstanced(root, shadowGeom, shadowMat, carCount);
-
-    const carPalette = [
-      '#d5d8dc',
-      '#46505c',
-      '#243347',
-      '#edece6',
-      '#7a2828',
-      '#2f4d3d',
-      '#8b8f94',
-      '#b3583a',
-      '#23272e',
-    ];
-
-    for (let i = 0; i < carCount; i++) {
+    interface CarPose {
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      pitch: number;
+      col: string;
+    }
+    const cars: CarPose[] = [];
+    const placedPos: [number, number][] = [];
+    let attempts = maxCars * 4;
+    while (cars.length < maxCars && attempts-- > 0) {
       const pool = wideRoadIndices.length > 0 && rand() < 0.72 ? wideRoadIndices : null;
       const eIdx = pool
         ? pool[Math.floor(rand() * pool.length) % pool.length]
         : Math.floor(rand() * roadGraph.edges.length) % roadGraph.edges.length;
       const edge = roadGraph.edges[eIdx];
-      carEdge[i] = eIdx;
-      carDist[i] = rand() * edge.len;
-      carCruise[i] = (edge.width >= 8 ? 11.5 : 8.5) + rand() * 3.0;
-      carSpeed[i] = carCruise[i];
-
-      const t = carDist[i] / edge.len;
+      const d = rand() * edge.len;
+      const t = d / edge.len;
       const laneOff = Math.min(2.15, Math.max(1.1, edge.width * 0.24));
-      carX[i] = edge.ax + edge.dx * carDist[i] - edge.dz * laneOff;
-      carZ[i] = edge.az + edge.dz * carDist[i] + edge.dx * laneOff;
-      carY[i] = edge.ay + (edge.by - edge.ay) * t;
-      carDirX[i] = edge.dx;
-      carDirZ[i] = edge.dz;
-      carYaw[i] = Math.atan2(edge.dx, edge.dz);
-      carPitch[i] = -Math.atan2(edge.by - edge.ay, edge.len);
+      const x = edge.ax + edge.dx * d - edge.dz * laneOff;
+      const z = edge.az + edge.dz * d + edge.dx * laneOff;
 
-      _color.set(carPalette[i % carPalette.length]);
-      carBodyMesh.setColorAt(i, _color);
-    }
-    if (carBodyMesh.instanceColor) carBodyMesh.instanceColor.needsUpdate = true;
-  }
-
-  // =========================================================================
-  // 4. PEDESTRIANS (1,400 desktop / 500 lite) with Stride Phase
-  // =========================================================================
-  const pedCount = walkGraph.edges.length > 0 ? (lite ? 500 : 1400) : 0;
-  const pedEdge = new Int32Array(pedCount);
-  const pedDist = new Float32Array(pedCount);
-  const pedSpeed = new Float32Array(pedCount);
-  const pedPhase = new Float32Array(pedCount);
-  const pedOffset = new Float32Array(pedCount);
-
-  let pedCoatMesh: THREE.InstancedMesh | null = null;
-  let pedHeadMesh: THREE.InstancedMesh | null = null;
-  let pedLegLMesh: THREE.InstancedMesh | null = null;
-  let pedLegRMesh: THREE.InstancedMesh | null = null;
-  let pedShadowMesh: THREE.InstancedMesh | null = null;
-
-  const altstadtWalkEdges: number[] = [];
-  for (let i = 0; i < walkGraph.edges.length; i++) {
-    const e = walkGraph.edges[i];
-    if (Math.abs(e.ax) < 420 && Math.abs(e.az) < 420) {
-      altstadtWalkEdges.push(i);
-    }
-  }
-
-  if (pedCount > 0) {
-    const coatGeom = new THREE.CapsuleGeometry(0.18, 0.44, 3, 6);
-    coatGeom.scale(1.15, 1.0, 0.78);
-    coatGeom.translate(0, 0.96, 0);
-    pedCoatMesh = setupInstanced(
-      root,
-      coatGeom,
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }),
-      pedCount,
-    );
-
-    const headGeom = new THREE.SphereGeometry(0.135, 6, 5);
-    headGeom.translate(0, 1.5, 0);
-    pedHeadMesh = setupInstanced(
-      root,
-      headGeom,
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75 }),
-      pedCount,
-    );
-
-    const legGeom = new THREE.BoxGeometry(0.12, 0.58, 0.14);
-    legGeom.translate(0, -0.29, 0);
-    const legMat = new THREE.MeshStandardMaterial({ color: '#2b3038', roughness: 0.88 });
-    pedLegLMesh = setupInstanced(root, legGeom, legMat, pedCount);
-    pedLegRMesh = setupInstanced(root, legGeom, legMat, pedCount);
-    pedShadowMesh = setupInstanced(root, shadowGeom, shadowMat, pedCount);
-
-    const coatPalette = [
-      '#2d3b4a',
-      '#7a3832',
-      '#4f5c48',
-      '#8c6e4e',
-      '#353a42',
-      '#b0783c',
-      '#584056',
-      '#c7bea8',
-      '#2e5e6e',
-    ];
-    const headPalette = ['#deb899', '#cfa282', '#996e52', '#ebd0b9', '#523b2c'];
-
-    for (let i = 0; i < pedCount; i++) {
-      const useAltstadt = altstadtWalkEdges.length > 0 && rand() < 0.7;
-      const eIdx = useAltstadt
-        ? altstadtWalkEdges[Math.floor(rand() * altstadtWalkEdges.length) % altstadtWalkEdges.length]
-        : Math.floor(rand() * walkGraph.edges.length) % walkGraph.edges.length;
-      const edge = walkGraph.edges[eIdx];
-      pedEdge[i] = eIdx;
-      pedDist[i] = rand() * edge.len;
-      pedSpeed[i] = 1.15 + rand() * 0.5;
-      pedPhase[i] = rand() * Math.PI * 2;
-      pedOffset[i] = (rand() - 0.5) * Math.min(2.6, Math.max(0.8, edge.width * 0.55));
-
-      _color.set(coatPalette[i % coatPalette.length]);
-      pedCoatMesh.setColorAt(i, _color);
-      _color.set(headPalette[i % headPalette.length]);
-      pedHeadMesh.setColorAt(i, _color);
-    }
-    if (pedCoatMesh.instanceColor) pedCoatMesh.instanceColor.needsUpdate = true;
-    if (pedHeadMesh.instanceColor) pedHeadMesh.instanceColor.needsUpdate = true;
-  }
-
-  // Pre-allocated scratch buffers for zero-GC tram trail interpolation
-  let sX = 0;
-  let sY = 0;
-  let sZ = 0;
-  const sampleTramTrail = (tramIdx: number, backDist: number): void => {
-    const base = tramIdx * TRAM_TRAIL_LEN;
-    let curIdx = tramTrailHead[tramIdx];
-    let prevX = tramHeadX[tramIdx];
-    let prevY = tramHeadY[tramIdx];
-    let prevZ = tramHeadZ[tramIdx];
-    let remain = backDist;
-
-    for (let step = 0; step < TRAM_TRAIL_LEN - 1; step++) {
-      const slot = base + curIdx;
-      const nx = tramTrailX[slot];
-      const ny = tramTrailY[slot];
-      const nz = tramTrailZ[slot];
-      const segLen = Math.hypot(prevX - nx, prevZ - nz);
-      if (segLen >= remain && segLen > 1e-5) {
-        const frac = remain / segLen;
-        sX = prevX + (nx - prevX) * frac;
-        sY = prevY + (ny - prevY) * frac;
-        sZ = prevZ + (nz - prevZ) * frac;
-        return;
-      }
-      remain -= segLen;
-      prevX = nx;
-      prevY = ny;
-      prevZ = nz;
-      curIdx = (curIdx - 1) & TRAM_TRAIL_MASK;
-    }
-    sX = prevX;
-    sY = prevY;
-    sZ = prevZ;
-  };
-
-  let visible = true;
-
-  const update = (rawDt: number, rawNight: number): void => {
-    if (!visible) return;
-    const dt = rawDt > 0.05 ? 0.05 : rawDt < 0 ? 0 : rawDt;
-    const night = rawNight < 0 ? 0 : rawNight > 1 ? 1 : rawNight;
-
-    // Night emissive intensities for vehicle lighting & tram interiors
-    const nightLight = THREE.MathUtils.smoothstep(night, 0.08, 0.65);
-    tramWinMat.emissiveIntensity = nightLight * 1.15;
-    headlightMat.emissiveIntensity = 0.1 + nightLight * 2.1;
-    taillightMat.emissiveIntensity = 0.12 + nightLight * 1.8;
-    bikeLightMat.emissiveIntensity = 0.1 + nightLight * 1.7;
-    shadowMat.opacity = 0.42 * (1 - 0.65 * night);
-
-    // -----------------------------------------------------------------------
-    // 1. Update Articulated VAG Trams
-    // -----------------------------------------------------------------------
-    if (tramCount > 0 && tramLowerMesh && tramUpperMesh && tramWinMesh && tramHeadMesh && tramTailMesh && tramShadowMesh) {
-      for (let i = 0; i < tramCount; i++) {
-        // Maintain safe spacing behind any leading tram on the same track
-        let targetV = tramCruise[i];
-        for (let j = 0; j < tramCount; j++) {
-          if (j === i) continue;
-          const rx = tramHeadX[j] - tramHeadX[i];
-          const rz = tramHeadZ[j] - tramHeadZ[i];
-          const d2 = rx * rx + rz * rz;
-          if (d2 > 1800) continue; // ~42 m headway check
-          const fwd = rx * tramDirX[i] + rz * tramDirZ[i];
-          if (fwd > 0 && fwd < 38) {
-            const lat = Math.abs(-rx * tramDirZ[i] + rz * tramDirX[i]);
-            const dirDot = tramDirX[i] * tramDirX[j] + tramDirZ[i] * tramDirZ[j];
-            if (lat < 2.2 && dirDot > 0.65) {
-              targetV = Math.min(targetV, tramCruise[i] * Math.max(0, (fwd - 30) / 8));
-            }
-          }
-        }
-        const accel = targetV < tramSpeed[i] ? 5.0 : 3.2;
-        if (tramSpeed[i] < targetV) {
-          tramSpeed[i] = Math.min(targetV, tramSpeed[i] + accel * dt);
-        } else {
-          tramSpeed[i] = Math.max(targetV, tramSpeed[i] - accel * dt);
-        }
-
-        advanceTramHead(i, tramSpeed[i] * dt);
-
-        for (let seg = 0; seg < TRAM_SEG_COUNT; seg++) {
-          const instIdx = i * TRAM_SEG_COUNT + seg;
-          const centerBack = seg * TRAM_SEG_SPACING + 3.25;
-
-          sampleTramTrail(i, centerBack - 2.2);
-          const fx = sX;
-          const fy = sY;
-          const fz = sZ;
-
-          sampleTramTrail(i, centerBack + 2.2);
-          const rx = sX;
-          const ry = sY;
-          const rz = sZ;
-
-          const cx = (fx + rx) * 0.5;
-          const cy = (fy + ry) * 0.5;
-          const cz = (fz + rz) * 0.5;
-          const dx = fx - rx;
-          const dz = fz - rz;
-          const horiz = Math.hypot(dx, dz) || 1;
-          const yaw = Math.atan2(dx, dz);
-          const pitch = -Math.atan2(fy - ry, horiz);
-
-          _pos.set(cx, cy, cz);
-          _euler.set(pitch, yaw, 0, 'YXZ');
-          _quat.setFromEuler(_euler);
-          _scale.set(1, 1, 1);
-          _mat4.compose(_pos, _quat, _scale);
-
-          tramLowerMesh.setMatrixAt(instIdx, _mat4);
-          tramUpperMesh.setMatrixAt(instIdx, _mat4);
-          tramWinMesh.setMatrixAt(instIdx, _mat4);
-
-          if (seg === 0) tramHeadMesh.setMatrixAt(i, _mat4);
-          if (seg === TRAM_SEG_COUNT - 1) tramTailMesh.setMatrixAt(i, _mat4);
-
-          _pos.set(cx, cy + 0.06, cz);
-          _euler.set(0, yaw, 0);
-          _quat.setFromEuler(_euler);
-          _scale.set(2.85, 1, 7.1);
-          _mat4.compose(_pos, _quat, _scale);
-          tramShadowMesh.setMatrixAt(instIdx, _mat4);
+      let ok = true;
+      for (let k = Math.max(0, placedPos.length - 64); k < placedPos.length; k++) {
+        const dx = placedPos[k][0] - x;
+        const dz = placedPos[k][1] - z;
+        if (dx * dx + dz * dz < 144) {
+          ok = false;
+          break;
         }
       }
+      if (!ok) continue;
 
-      tramLowerMesh.instanceMatrix.needsUpdate = true;
-      tramUpperMesh.instanceMatrix.needsUpdate = true;
-      tramWinMesh.instanceMatrix.needsUpdate = true;
-      tramHeadMesh.instanceMatrix.needsUpdate = true;
-      tramTailMesh.instanceMatrix.needsUpdate = true;
-      tramShadowMesh.instanceMatrix.needsUpdate = true;
+      placedPos.push([x, z]);
+      cars.push({
+        x,
+        y: edge.ay + (edge.by - edge.ay) * t,
+        z,
+        yaw: Math.atan2(edge.dx, edge.dz),
+        pitch: -Math.atan2(edge.by - edge.ay, edge.len),
+        col: carPalette[cars.length % carPalette.length],
+      });
     }
 
-    // -----------------------------------------------------------------------
-    // 2. Update Freiburg Cyclists
-    // -----------------------------------------------------------------------
-    if (cycleCount > 0 && cycFrameMesh && cycJacketMesh && cycHeadMesh && cycLightMesh && cycShadowMesh) {
-      for (let i = 0; i < cycleCount; i++) {
-        let eIdx = cycEdge[i];
-        let d = cycDist[i] + cycSpeed[i] * dt;
-        let edge = cycleGraph.edges[eIdx];
-        if (d > edge.len) {
-          d -= edge.len;
-          eIdx = chooseNextEdge(cycleGraph, eIdx, rand);
-          edge = cycleGraph.edges[eIdx];
-          if (d > edge.len) d = edge.len * 0.5;
-        }
-        cycEdge[i] = eIdx;
-        cycDist[i] = d;
+    if (cars.length > 0) {
+      const carBodyMesh = setupInstanced(
+        root,
+        makeCarBodyGeom(),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.36, metalness: 0.35 }),
+        cars.length,
+      );
+      const cabinGeom = new THREE.BoxGeometry(1.58, 0.56, 2.08);
+      cabinGeom.translate(0, 1.16, -0.18);
+      const carCabinMesh = setupInstanced(
+        root,
+        cabinGeom,
+        new THREE.MeshStandardMaterial({ color: '#1c242e', roughness: 0.18, metalness: 0.72 }),
+        cars.length,
+      );
+      const carHeadMesh = setupInstanced(
+        root,
+        makeDualLightGeom(2.11, 0.58, 0.62, 0.12),
+        headlightMat,
+        cars.length,
+      );
+      const carTailMesh = setupInstanced(
+        root,
+        makeDualLightGeom(-2.11, 0.62, 0.64, 0.12),
+        taillightMat,
+        cars.length,
+      );
+      const carShadowMesh = setupInstanced(root, shadowGeom, shadowMat, cars.length);
 
-        const t = d / edge.len;
-        const off = cycSideOff[i];
-        const x = edge.ax + edge.dx * d - edge.dz * off;
-        const z = edge.az + edge.dz * d + edge.dx * off;
-        const y = edge.ay + (edge.by - edge.ay) * t;
-        const yaw = Math.atan2(edge.dx, edge.dz);
-        const pitch = -Math.atan2(edge.by - edge.ay, edge.len);
-
-        _pos.set(x, y, z);
-        _euler.set(pitch, yaw, 0, 'YXZ');
-        _quat.setFromEuler(_euler);
-        _scale.set(1, 1, 1);
-        _mat4.compose(_pos, _quat, _scale);
-
-        cycFrameMesh.setMatrixAt(i, _mat4);
-        cycJacketMesh.setMatrixAt(i, _mat4);
-        cycHeadMesh.setMatrixAt(i, _mat4);
-        cycLightMesh.setMatrixAt(i, _mat4);
-
-        _pos.set(x, y + 0.06, z);
-        _euler.set(0, yaw, 0);
-        _quat.setFromEuler(_euler);
-        _scale.set(0.85, 1, 1.85);
-        _mat4.compose(_pos, _quat, _scale);
-        cycShadowMesh.setMatrixAt(i, _mat4);
-      }
-
-      cycFrameMesh.instanceMatrix.needsUpdate = true;
-      cycJacketMesh.instanceMatrix.needsUpdate = true;
-      cycHeadMesh.instanceMatrix.needsUpdate = true;
-      cycLightMesh.instanceMatrix.needsUpdate = true;
-      cycShadowMesh.instanceMatrix.needsUpdate = true;
-    }
-
-    // -----------------------------------------------------------------------
-    // 3. Update Queueing Cars with Spatial-Hash Gap-Braking (zero GC)
-    // -----------------------------------------------------------------------
-    if (carCount > 0 && carBodyMesh && carCabinMesh && carHeadMesh && carTailMesh && carShadowMesh) {
-      hashHead.fill(-1);
-      for (let i = 0; i < carCount; i++) {
-        const cx = Math.floor(carX[i] / CAR_HASH_CELL);
-        const cz = Math.floor(carZ[i] / CAR_HASH_CELL);
-        const h = ((cx * 73856093) ^ (cz * 19349663)) & (HASH_BUCKETS - 1);
-        hashNext[i] = hashHead[h];
-        hashHead[h] = i;
-      }
-
-      for (let i = 0; i < carCount; i++) {
-        const cx = Math.floor(carX[i] / CAR_HASH_CELL);
-        const cz = Math.floor(carZ[i] / CAR_HASH_CELL);
-        const dx = carDirX[i];
-        const dz = carDirZ[i];
-        let minFwd = 19.0;
-
-        for (let ox = -1; ox <= 1; ox++) {
-          for (let oz = -1; oz <= 1; oz++) {
-            const h = (((cx + ox) * 73856093) ^ ((cz + oz) * 19349663)) & (HASH_BUCKETS - 1);
-            let j = hashHead[h];
-            while (j !== -1) {
-              if (j !== i) {
-                const rx = carX[j] - carX[i];
-                const rz = carZ[j] - carZ[i];
-                const d2 = rx * rx + rz * rz;
-                if (d2 < 324) {
-                  const fwd = rx * dx + rz * dz;
-                  if (fwd > 0.1 && fwd < minFwd) {
-                    const lat = Math.abs(-rx * dz + rz * dx);
-                    if (lat < 1.9) {
-                      const dirDot = dx * carDirX[j] + dz * carDirZ[j];
-                      if (dirDot > 0.52) {
-                        minFwd = fwd;
-                      }
-                    }
-                  }
-                }
-              }
-              j = hashNext[j];
-            }
-          }
-        }
-
-        const cruise = carCruise[i];
-        const targetSpeed =
-          minFwd < 13.5 ? cruise * Math.max(0, (minFwd - 5.2) / 8.3) : cruise;
-        if (carSpeed[i] < targetSpeed) {
-          carSpeed[i] = Math.min(targetSpeed, carSpeed[i] + 4.8 * dt);
-        } else {
-          carSpeed[i] = Math.max(targetSpeed, carSpeed[i] - 9.5 * dt);
-        }
-
-        let eIdx = carEdge[i];
-        let d = carDist[i] + carSpeed[i] * dt;
-        let edge = roadGraph.edges[eIdx];
-        if (d > edge.len) {
-          d -= edge.len;
-          eIdx = chooseNextEdge(roadGraph, eIdx, rand);
-          edge = roadGraph.edges[eIdx];
-          if (d > edge.len) d = edge.len * 0.5;
-        }
-        carEdge[i] = eIdx;
-        carDist[i] = d;
-
-        const t = d / edge.len;
-        const laneOff = Math.min(2.15, Math.max(1.1, edge.width * 0.24));
-        const x = edge.ax + edge.dx * d - edge.dz * laneOff;
-        const z = edge.az + edge.dz * d + edge.dx * laneOff;
-        const y = edge.ay + (edge.by - edge.ay) * t;
-        const yaw = Math.atan2(edge.dx, edge.dz);
-        const pitch = -Math.atan2(edge.by - edge.ay, edge.len);
-
-        carX[i] = x;
-        carY[i] = y;
-        carZ[i] = z;
-        carDirX[i] = edge.dx;
-        carDirZ[i] = edge.dz;
-        carYaw[i] = yaw;
-        carPitch[i] = pitch;
-
-        _pos.set(x, y, z);
-        _euler.set(pitch, yaw, 0, 'YXZ');
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        _pos.set(c.x, c.y, c.z);
+        _euler.set(c.pitch, c.yaw, 0, 'YXZ');
         _quat.setFromEuler(_euler);
         _scale.set(1, 1, 1);
         _mat4.compose(_pos, _quat, _scale);
@@ -1138,102 +1069,146 @@ export function createTraffic(
         carCabinMesh.setMatrixAt(i, _mat4);
         carHeadMesh.setMatrixAt(i, _mat4);
         carTailMesh.setMatrixAt(i, _mat4);
+        _color.set(c.col);
+        carBodyMesh.setColorAt(i, _color);
 
-        _pos.set(x, y + 0.06, z);
-        _euler.set(0, yaw, 0);
+        _pos.set(c.x, c.y + 0.06, c.z);
+        _euler.set(0, c.yaw, 0);
         _quat.setFromEuler(_euler);
         _scale.set(2.1, 1, 4.55);
         _mat4.compose(_pos, _quat, _scale);
         carShadowMesh.setMatrixAt(i, _mat4);
       }
-
       carBodyMesh.instanceMatrix.needsUpdate = true;
       carCabinMesh.instanceMatrix.needsUpdate = true;
       carHeadMesh.instanceMatrix.needsUpdate = true;
       carTailMesh.instanceMatrix.needsUpdate = true;
       carShadowMesh.instanceMatrix.needsUpdate = true;
+      if (carBodyMesh.instanceColor) carBodyMesh.instanceColor.needsUpdate = true;
     }
+  }
 
-    // -----------------------------------------------------------------------
-    // 4. Update Pedestrians with Walking Stride Phase
-    // -----------------------------------------------------------------------
-    if (pedCount > 0 && pedCoatMesh && pedHeadMesh && pedLegLMesh && pedLegRMesh && pedShadowMesh) {
-      for (let i = 0; i < pedCount; i++) {
-        let eIdx = pedEdge[i];
-        const spd = pedSpeed[i];
-        let d = pedDist[i] + spd * dt;
-        let edge = walkGraph.edges[eIdx];
-        if (d > edge.len) {
-          d -= edge.len;
-          eIdx = chooseNextEdge(walkGraph, eIdx, rand);
-          edge = walkGraph.edges[eIdx];
-          if (d > edge.len) d = edge.len * 0.5;
-        }
-        pedEdge[i] = eIdx;
-        pedDist[i] = d;
-        pedPhase[i] += spd * dt * 4.8;
+  // =========================================================================
+  // 4. STATIC PEDESTRIANS (ALTSTADT, HBF, UNI & MENSA PLAZAS)
+  // =========================================================================
+  const pedCount = walkGraph.edges.length > 0 ? (lite ? 520 : 1400) : 0;
+  if (pedCount > 0) {
+    const coatGeom = new THREE.CapsuleGeometry(0.18, 0.44, 3, 6);
+    coatGeom.scale(1.15, 1.0, 0.78);
+    coatGeom.translate(0, 0.96, 0);
+    const pedCoatMesh = setupInstanced(
+      root,
+      coatGeom,
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }),
+      pedCount,
+    );
+    const headGeom = new THREE.SphereGeometry(0.135, 6, 5);
+    headGeom.translate(0, 1.5, 0);
+    const pedHeadMesh = setupInstanced(
+      root,
+      headGeom,
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75 }),
+      pedCount,
+    );
+    const legGeom = new THREE.BoxGeometry(0.12, 0.58, 0.14);
+    legGeom.translate(0, -0.29, 0);
+    const legMat = new THREE.MeshStandardMaterial({ color: '#2b3038', roughness: 0.88 });
+    const pedLegLMesh = setupInstanced(root, legGeom, legMat, pedCount);
+    const pedLegRMesh = setupInstanced(root, legGeom, legMat, pedCount);
+    const pedShadowMesh = setupInstanced(root, shadowGeom, shadowMat, pedCount);
 
-        const phase = pedPhase[i];
-        const swing = Math.sin(phase) * 0.45;
-        const bob = Math.abs(Math.sin(phase)) * 0.055;
-
-        const t = d / edge.len;
-        const off = pedOffset[i];
-        const x = edge.ax + edge.dx * d - edge.dz * off;
-        const z = edge.az + edge.dz * d + edge.dx * off;
-        const y = edge.ay + (edge.by - edge.ay) * t;
-        const yaw = Math.atan2(edge.dx, edge.dz);
-
-        _pos.set(x, y + bob, z);
-        _euler.set(0, yaw, Math.sin(phase) * 0.035, 'YXZ');
-        _quat.setFromEuler(_euler);
-        _scale.set(1, 1, 1);
-        _mat4.compose(_pos, _quat, _scale);
-
-        pedCoatMesh.setMatrixAt(i, _mat4);
-        pedHeadMesh.setMatrixAt(i, _mat4);
-
-        const hipX = -edge.dz * 0.095;
-        const hipZ = edge.dx * 0.095;
-
-        // Left leg
-        _pos.set(x + hipX, y + 0.58 + bob * 0.5, z + hipZ);
-        _euler.set(swing, yaw, 0, 'YXZ');
-        _quat.setFromEuler(_euler);
-        _mat4.compose(_pos, _quat, _scale);
-        pedLegLMesh.setMatrixAt(i, _mat4);
-
-        // Right leg
-        _pos.set(x - hipX, y + 0.58 + bob * 0.5, z - hipZ);
-        _euler.set(-swing, yaw, 0, 'YXZ');
-        _quat.setFromEuler(_euler);
-        _mat4.compose(_pos, _quat, _scale);
-        pedLegRMesh.setMatrixAt(i, _mat4);
-
-        // Soft dark contact shadow quad right above heightAt(x, z) + 0.06
-        _pos.set(x, y + 0.06, z);
-        _euler.set(0, yaw, 0);
-        _quat.setFromEuler(_euler);
-        _scale.set(0.65, 1, 0.65);
-        _mat4.compose(_pos, _quat, _scale);
-        pedShadowMesh.setMatrixAt(i, _mat4);
+    const campusAndPlazaWalkEdges: number[] = [];
+    for (let i = 0; i < walkGraph.edges.length; i++) {
+      const e = walkGraph.edges[i];
+      const inAltstadt = Math.abs(e.ax) < 820 && Math.abs(e.az) < 480;
+      const nearTechFak = Math.hypot(e.ax + 1320, e.az + 1880) < 280;
+      const nearStuSie = Math.hypot(e.ax + 2475, e.az + 1360) < 260;
+      const nearVauban = Math.hypot(e.ax + 2050, e.az - 2220) < 280;
+      const nearInstitut = Math.hypot(e.ax + 240, e.az + 730) < 220;
+      if (inAltstadt || nearTechFak || nearStuSie || nearVauban || nearInstitut) {
+        campusAndPlazaWalkEdges.push(i);
       }
-
-      pedCoatMesh.instanceMatrix.needsUpdate = true;
-      pedHeadMesh.instanceMatrix.needsUpdate = true;
-      pedLegLMesh.instanceMatrix.needsUpdate = true;
-      pedLegRMesh.instanceMatrix.needsUpdate = true;
-      pedShadowMesh.instanceMatrix.needsUpdate = true;
     }
+
+    const coatPalette = ['#2d3b4a', '#7a3832', '#4f5c48', '#8c6e4e', '#353a42', '#b0783c', '#584056', '#c7bea8', '#2e5e6e'];
+    const headPalette = ['#deb899', '#cfa282', '#996e52', '#ebd0b9', '#523b2c'];
+
+    for (let i = 0; i < pedCount; i++) {
+      const useHotspot = campusAndPlazaWalkEdges.length > 0 && rand() < 0.78;
+      const eIdx = useHotspot
+        ? campusAndPlazaWalkEdges[Math.floor(rand() * campusAndPlazaWalkEdges.length) % campusAndPlazaWalkEdges.length]
+        : Math.floor(rand() * walkGraph.edges.length) % walkGraph.edges.length;
+      const edge = walkGraph.edges[eIdx];
+      const d = rand() * edge.len;
+      const t = d / edge.len;
+      const off = (rand() - 0.5) * Math.min(2.6, Math.max(0.8, edge.width * 0.55));
+      const x = edge.ax + edge.dx * d - edge.dz * off;
+      const z = edge.az + edge.dz * d + edge.dx * off;
+      const y = edge.ay + (edge.by - edge.ay) * t;
+      const yaw = Math.atan2(edge.dx, edge.dz);
+      const stride = (rand() - 0.5) * 0.36;
+
+      _pos.set(x, y, z);
+      _euler.set(0, yaw, 0, 'YXZ');
+      _quat.setFromEuler(_euler);
+      _scale.set(1, 1, 1);
+      _mat4.compose(_pos, _quat, _scale);
+
+      pedCoatMesh.setMatrixAt(i, _mat4);
+      pedHeadMesh.setMatrixAt(i, _mat4);
+      _color.set(coatPalette[i % coatPalette.length]);
+      pedCoatMesh.setColorAt(i, _color);
+      _color.set(headPalette[i % headPalette.length]);
+      pedHeadMesh.setColorAt(i, _color);
+
+      const hipX = -edge.dz * 0.095;
+      const hipZ = edge.dx * 0.095;
+      _pos.set(x + hipX, y + 0.58, z + hipZ);
+      _euler.set(stride, yaw, 0, 'YXZ');
+      _quat.setFromEuler(_euler);
+      pedLegLMesh.setMatrixAt(i, _mat4);
+
+      _pos.set(x - hipX, y + 0.58, z - hipZ);
+      _euler.set(-stride, yaw, 0, 'YXZ');
+      _quat.setFromEuler(_euler);
+      pedLegRMesh.setMatrixAt(i, _mat4);
+
+      _pos.set(x, y + 0.06, z);
+      _euler.set(0, yaw, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(0.65, 1, 0.65);
+      _mat4.compose(_pos, _quat, _scale);
+      pedShadowMesh.setMatrixAt(i, _mat4);
+    }
+
+    pedCoatMesh.instanceMatrix.needsUpdate = true;
+    pedHeadMesh.instanceMatrix.needsUpdate = true;
+    pedLegLMesh.instanceMatrix.needsUpdate = true;
+    pedLegRMesh.instanceMatrix.needsUpdate = true;
+    pedShadowMesh.instanceMatrix.needsUpdate = true;
+    if (pedCoatMesh.instanceColor) pedCoatMesh.instanceColor.needsUpdate = true;
+    if (pedHeadMesh.instanceColor) pedHeadMesh.instanceColor.needsUpdate = true;
+  }
+
+  let lastNight = -1;
+  const setNight = (rawNight: number): void => {
+    const night = Math.max(0, Math.min(1, rawNight));
+    if (Math.abs(night - lastNight) < 1e-4) return;
+    lastNight = night;
+    const nightLight = THREE.MathUtils.smoothstep(night, 0.08, 0.65);
+    tramWinMat.emissiveIntensity = nightLight * 1.15;
+    headlightMat.emissiveIntensity = 0.1 + nightLight * 2.1;
+    taillightMat.emissiveIntensity = 0.12 + nightLight * 1.8;
+    bikeLightMat.emissiveIntensity = 0.1 + nightLight * 1.7;
+    headsignMat.emissiveIntensity = 0.62 + nightLight * 0.85;
+    shadowMat.opacity = 0.42 * (1 - 0.65 * night);
   };
 
-  // Run one initial zero-step pose population so frame 0 renders cleanly
-  update(0, 0);
+  setNight(0);
 
   return {
-    update,
+    setNight,
     setVisible(nextVisible: boolean): void {
-      visible = nextVisible;
       root.visible = nextVisible;
     },
   };

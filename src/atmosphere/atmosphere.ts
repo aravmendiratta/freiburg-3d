@@ -4,12 +4,12 @@ import {
   ORIGIN_LAT,
   ORIGIN_LON,
   type SharedUniforms,
-  type WeatherTarget,
+  type TimeMode,
 } from '../types/city.ts';
 
 /**
- * Shared atmospheric, lighting, and surface-condition uniforms consumed by
- * terrain, facade, water, and weather shaders across the Freiburg scene.
+ * Shared atmospheric, lighting, and water-glow uniforms consumed by
+ * terrain, facade, and Bächle shaders across the Freiburg scene.
  */
 export const uniforms: SharedUniforms = {
   night: { value: 0 },
@@ -18,9 +18,7 @@ export const uniforms: SharedUniforms = {
   horizon: { value: new THREE.Color('#c3d9ea') },
   sunColor: { value: new THREE.Color('#ffedd1') },
   sunDir: { value: new THREE.Vector3(-0.62, 0.61, 0.49).normalize() },
-  cover: { value: 0.14 },
-  wet: { value: 0 },
-  snow: { value: 0 },
+  cover: { value: 0.1 },
   baechleGlow: { value: 0 },
 };
 
@@ -325,8 +323,7 @@ void main() {
 `;
 
 export interface AtmosphereController {
-  setTime(hours: number): void;
-  setWeather(target: WeatherTarget): void;
+  setMode(mode: TimeMode, instant?: boolean): void;
   invalidateShadow(): void;
   update(dt: number, camera: THREE.PerspectiveCamera, targetDist: number): void;
 }
@@ -399,11 +396,10 @@ export function createAtmosphere(
   let shadowDirty = true;
   let shadowTimer = 0.25;
 
-  const weatherState: WeatherTarget = {
-    sky: new THREE.Color('#9db4cc'),
-    near: [460, 0.45],
-    far: [2600, 1.8],
-  };
+  const CLEAR_SKY_HAZE = new THREE.Color('#9db4cc');
+  const DAY_HOUR = 16.0;
+  const NIGHT_HOUR = 21.5;
+  let targetHours = currentHours;
 
   const baseZenith = new THREE.Color();
   const baseHorizon = new THREE.Color();
@@ -426,7 +422,7 @@ export function createAtmosphere(
     const nightAmt = uniforms.night.value;
     const dayLum = mixNum(1.0, 0.09, nightAmt);
 
-    overcastTarget.copy(weatherState.sky).multiplyScalar(dayLum);
+    overcastTarget.copy(CLEAR_SKY_HAZE).multiplyScalar(dayLum);
     overcastTarget.lerp(NIGHT_SKY_FLOOR, nightAmt * 0.45);
 
     uniforms.zenith.value.copy(baseZenith).lerp(overcastTarget, cover * 0.88);
@@ -466,7 +462,7 @@ export function createAtmosphere(
     renderer.toneMappingExposure = baseExposure * (1.0 - cover * 0.07);
   }
 
-  function setTime(hours: number): void {
+  function applyTime(hours: number): void {
     const wrapped = ((hours % 24) + 24) % 24;
     currentHours = wrapped;
 
@@ -517,13 +513,11 @@ export function createAtmosphere(
     shadowDirty = true;
   }
 
-  function setWeather(target: WeatherTarget): void {
-    weatherState.sky.copy(target.sky);
-    weatherState.near[0] = target.near[0];
-    weatherState.near[1] = target.near[1];
-    weatherState.far[0] = target.far[0];
-    weatherState.far[1] = target.far[1];
-    applyAtmosphereColors();
+  function setMode(mode: TimeMode, instant = false): void {
+    targetHours = mode === 'night' ? NIGHT_HOUR : DAY_HOUR;
+    if (instant || Math.abs(targetHours - currentHours) < 0.01) {
+      applyTime(targetHours);
+    }
   }
 
   function invalidateShadow(): void {
@@ -538,13 +532,18 @@ export function createAtmosphere(
     const safeDt = Math.max(0, Math.min(dt, 0.25));
     uniforms.time.value += safeDt;
 
+    if (Math.abs(targetHours - currentHours) > 0.005) {
+      const nextHours = mixNum(currentHours, targetHours, 1 - Math.exp(-safeDt * 7.5));
+      applyTime(Math.abs(targetHours - nextHours) < 0.01 ? targetHours : nextHours);
+    }
+
     // Keep sky dome centered on camera
     skyMesh.position.copy(camera.position);
 
-    // Distance-scaled aerial perspective fog for Black Forest hills
+    // Clear-sky aerial perspective scaled gracefully even at basin-wide zoom-out
     const dist = Math.max(10, targetDist);
-    const fogNear = Math.max(10, weatherState.near[0] + dist * weatherState.near[1]);
-    const fogFar = Math.max(fogNear + 80, weatherState.far[0] + dist * weatherState.far[1]);
+    const fogNear = Math.max(400, 750 + dist * 0.65);
+    const fogFar = Math.max(fogNear + 1200, 5200 + dist * 2.4);
     fog.near = fogNear;
     fog.far = fogFar;
 
@@ -575,14 +574,13 @@ export function createAtmosphere(
   }
 
   // Initialize to 16:00 afternoon Freiburg light and trigger initial shadow draw
-  setTime(currentHours);
+  applyTime(currentHours);
   shadowDirty = false;
   shadowTimer = 0;
   renderer.shadowMap.needsUpdate = true;
 
   return {
-    setTime,
-    setWeather,
+    setMode,
     invalidateShadow,
     update,
   };

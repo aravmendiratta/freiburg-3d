@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { dressTerrainMaterial } from '../atmosphere/atmosphere';
-import { dressWeatherSurface } from '../atmosphere/weather';
 import { paintStreetDetail } from '../simulation/details';
 import type { CityArea, CityData, CityLine, TerrainGrid, TerrainSampler } from '../types/city';
 
@@ -675,7 +674,6 @@ export function buildTerrainScene(
     metalness: 0.0,
   });
   dressTerrainMaterial(innerMat, waterMaskTex, lampGlowTex);
-  dressWeatherSurface(innerMat, { isGround: true });
 
   const innerMesh = new THREE.Mesh(innerGeo, innerMat);
   innerMesh.name = 'terrain-inner';
@@ -727,7 +725,6 @@ export function buildTerrainScene(
     roughness: 0.96,
     metalness: 0.0,
   });
-  dressWeatherSurface(outerMat, { isGround: true });
 
   const outerMesh = new THREE.Mesh(outerGeo, outerMat);
   outerMesh.name = 'terrain-outer-schwarzwald';
@@ -743,7 +740,6 @@ export function buildTerrainScene(
     roughness: 0.98,
     metalness: 0.0,
   });
-  dressWeatherSurface(apronMat, { isGround: true });
 
   const apronMesh = new THREE.Mesh(apronGeo, apronMat);
   apronMesh.name = 'terrain-meadow-apron';

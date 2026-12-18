@@ -1,24 +1,26 @@
 import * as THREE from 'three';
 import type { CityCameraController } from '../core/camera';
 import type { TourGuideElements } from '../tour/guide';
-import type { SharedUniforms, TourStop, WeatherPreset } from '../types/city';
+import type { DragMode, PlaceCategory, SharedUniforms, TimeMode, TourStop } from '../types/city';
 
 export interface InitialHashState {
-  stopId: string | null;
-  timeHours: number;
-  weather: WeatherPreset;
+  mode: TimeMode;
+  dragMode: DragMode;
   baechleGlow: boolean;
+  mensaHighlight: boolean;
   eye: [number, number, number] | null;
   target: [number, number, number] | null;
+  stopId: string | null;
 }
 
 export interface HudCallbacks {
   onSelectStop(id: string): void;
   onToggleTour(): void;
-  onTimeChange(hours: number): void;
-  onWeatherChange(preset: WeatherPreset): void;
+  onModeChange(mode: TimeMode): void;
+  onDragModeChange(mode: DragMode): void;
   onLifeToggle(visible: boolean): void;
   onBaechleToggle(active: boolean): void;
+  onMensaToggle(active: boolean): void;
 }
 
 export interface HudController {
@@ -26,68 +28,67 @@ export interface HudController {
   getInitialState(): InitialHashState;
   setActiveStop(stopId: string | null): void;
   setTourPlaying(playing: boolean): void;
-  setTime(hours: number, syncHash?: boolean): void;
-  setWeather(preset: WeatherPreset, syncHash?: boolean): void;
+  setMode(mode: TimeMode, syncHash?: boolean): void;
+  setDragMode(mode: DragMode, syncHash?: boolean): void;
   setBaechle(active: boolean, syncHash?: boolean): void;
-  isDayPlaying(): boolean;
-  setDayPlaying(playing: boolean): void;
+  setMensaHighlight(active: boolean, syncHash?: boolean): void;
   setStatus(message: string): void;
   hideLoading(): void;
   updateLabels(camera: THREE.PerspectiveCamera): void;
-  syncHashNow(): void;
+  dispose(): void;
 }
 
 interface PinEntry {
-  stopId: string;
+  stop: TourStop;
   worldPos: THREE.Vector3;
   button: HTMLButtonElement;
-  lastX: number;
-  lastY: number;
-  visible: boolean;
+  priority: number;
 }
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) {
-    throw new Error(`Missing required DOM element "#${id}"`);
+    throw new Error(`Missing required HUD element "#${id}".`);
   }
   return node as T;
-}
-
-function formatClock(hours: number): string {
-  const wrapped = ((hours % 24) + 24) % 24;
-  const totalMinutes = Math.round(wrapped * 60) % (24 * 60);
-  const hh = Math.floor(totalMinutes / 60);
-  const mm = totalMinutes % 60;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
 function parseTuple3(raw: string | null): [number, number, number] | null {
   if (!raw) return null;
   const parts = raw.split(',').map((s) => Number(s.trim()));
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return null;
+  }
   return [parts[0], parts[1], parts[2]];
 }
 
-function isWeatherPreset(value: string | null): value is WeatherPreset {
-  return value === 'clear' || value === 'rain' || value === 'snow' || value === 'fog';
+function isTimeMode(value: string | null): value is TimeMode {
+  return value === 'day' || value === 'night';
+}
+
+function isDragMode(value: string | null): value is DragMode {
+  return value === 'pan' || value === 'orbit';
+}
+
+function isPlaceCategory(value: string | null): value is PlaceCategory {
+  return value === 'all' || value === 'landmarks' || value === 'campus' || value === 'mensa';
 }
 
 export function createHud(
   stops: TourStop[],
-  uniforms: SharedUniforms,
+  sharedUniforms: SharedUniforms,
   cameraCtrl: CityCameraController,
-  callbacks: HudCallbacks
+  callbacks: HudCallbacks,
 ): HudController {
   const labelsLayer = el<HTMLElement>('labels');
+  const placeCatsGroup = el<HTMLElement>('place-cats');
   const placesNav = el<HTMLElement>('places');
   const tourBtn = el<HTMLButtonElement>('tour');
   const lifeToggle = el<HTMLInputElement>('life-toggle');
   const baechleToggle = el<HTMLInputElement>('baechle-toggle');
-  const weatherGroup = el<HTMLElement>('weather');
-  const playDayBtn = el<HTMLButtonElement>('play-day');
-  const timeSlider = el<HTMLInputElement>('time-slider');
-  const clockOut = el<HTMLOutputElement>('clock');
+  const mensaToggle = el<HTMLInputElement>('mensa-toggle');
+  const dayNightGroup = el<HTMLElement>('day-night');
+  const dragModeGroup = el<HTMLElement>('drag-mode');
   const shareBtn = el<HTMLButtonElement>('share-btn');
   const loadingOverlay = el<HTMLElement>('loading');
   const statusEl = el<HTMLElement>('status');
@@ -98,7 +99,7 @@ export function createHud(
     cardKicker: el<HTMLElement>('card-kicker'),
     cardTitle: el<HTMLElement>('card-title'),
     cardText: el<HTMLElement>('card-text'),
-    cardFacts: el<HTMLElement>('card-facts'),
+    cardFacts: el<HTMLDListElement>('card-facts'),
     tourControls: el<HTMLElement>('tour-controls'),
     tourBar: el<HTMLElement>('tour-bar'),
     tourPrev: el<HTMLButtonElement>('tour-prev'),
@@ -108,271 +109,293 @@ export function createHud(
 
   // Parse URL hash state once on boot
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const rawTimeStr = hashParams.get('t');
-  const rawTime = rawTimeStr !== null && rawTimeStr.trim() !== '' ? Number(rawTimeStr) : NaN;
-  const initialTime = Number.isFinite(rawTime)
-    ? Math.max(0, Math.min(24, rawTime))
-    : Number(timeSlider.value) || 16;
+  const rawMode = hashParams.get('mode');
+  const rawLegacyTime = hashParams.get('t');
+  let initialMode: TimeMode = 'day';
+  if (isTimeMode(rawMode)) {
+    initialMode = rawMode;
+  } else if (rawLegacyTime !== null && rawLegacyTime.trim() !== '') {
+    const h = Number(rawLegacyTime);
+    if (Number.isFinite(h) && (h >= 20 || h < 6)) {
+      initialMode = 'night';
+    }
+  }
 
-  const rawWeather = hashParams.get('w');
-  const initialWeather: WeatherPreset = isWeatherPreset(rawWeather) ? rawWeather : 'clear';
+  const rawDrag = hashParams.get('drag');
+  const initialDragMode: DragMode = isDragMode(rawDrag) ? rawDrag : 'pan';
 
   const rawBaechle = hashParams.get('b');
   const initialBaechle = rawBaechle === '1' || rawBaechle === 'true';
+
+  const rawMensa = hashParams.get('m');
+  const initialMensa = rawMensa === '0' || rawMensa === 'false' ? false : true;
 
   const eyeTuple = parseTuple3(hashParams.get('eye'));
   const targetTuple = parseTuple3(hashParams.get('at'));
 
   const requestedStop = hashParams.get('stop');
-  const validStop =
+  const validStopId =
     requestedStop && stops.some((s) => s.id === requestedStop) ? requestedStop : null;
-  const initialStopId = validStop ?? (eyeTuple && targetTuple ? null : stops[0]?.id ?? null);
 
-  let currentStopId: string | null = initialStopId;
-  let currentTime = initialTime;
-  let currentWeather: WeatherPreset = initialWeather;
+  let currentMode: TimeMode = initialMode;
+  let currentDragMode: DragMode = initialDragMode;
+  let currentCategory: PlaceCategory = 'all';
   let currentBaechle = initialBaechle;
-  let dayPlaying = false;
-  let hashSyncTimer = 0;
-  let copyTimer = 0;
+  let currentMensa = initialMensa;
+  let currentActiveStop: string | null = validStopId;
+  let hashSyncTimer: number | null = null;
+  let copyTimer: number | null = null;
 
   const placeButtons = new Map<string, HTMLButtonElement>();
+  const stopById = new Map<string, TourStop>();
+  const pins: PinEntry[] = [];
+
   for (const stop of stops) {
+    stopById.set(stop.id, stop);
+
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'place-btn';
+    btn.className = stop.isMensa ? 'place-btn place-btn--mensa' : 'place-btn';
+    btn.dataset.stopId = stop.id;
+    btn.dataset.category = stop.category;
     btn.textContent = stop.label;
-    btn.dataset.stop = stop.id;
+    btn.setAttribute('aria-pressed', 'false');
     btn.addEventListener('click', () => {
       callbacks.onSelectStop(stop.id);
     });
     placesNav.appendChild(btn);
     placeButtons.set(stop.id, btn);
+
+    if (stop.tag) {
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = stop.isMensa ? 'pin pin--mensa' : 'pin';
+      pinBtn.textContent = stop.pinLabel ?? stop.label;
+      pinBtn.addEventListener('click', () => {
+        callbacks.onSelectStop(stop.id);
+      });
+      labelsLayer.appendChild(pinBtn);
+      pins.push({
+        stop,
+        worldPos: new THREE.Vector3(stop.tag[0], stop.tag[1], stop.tag[2]),
+        button: pinBtn,
+        priority: stop.isMensa ? 2 : stop.id === 'minster' || stop.id === 'hauptbahnhof' ? 3 : 1,
+      });
+    }
   }
 
-  // Create floating 3D landmark pills for stops with tag coordinates
-  const pins: PinEntry[] = [];
-  for (const stop of stops) {
-    if (!stop.tag) continue;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'pin';
-    btn.textContent = stop.pinLabel ?? stop.label;
-    btn.style.display = 'none';
-    btn.addEventListener('click', () => {
-      callbacks.onSelectStop(stop.id);
-    });
-    labelsLayer.appendChild(btn);
-
-    pins.push({
-      stopId: stop.id,
-      worldPos: new THREE.Vector3(stop.tag[0], stop.tag[1], stop.tag[2]),
-      button: btn,
-      lastX: -9999,
-      lastY: -9999,
-      visible: false,
-    });
-  }
-
-  const writeHash = (includeCamera: boolean): void => {
+  const buildShareHash = (includeCamera: boolean): string => {
     const params = new URLSearchParams();
-    if (currentStopId) {
-      params.set('stop', currentStopId);
+    params.set('mode', currentMode);
+    if (currentDragMode !== 'pan') {
+      params.set('drag', currentDragMode);
     }
-    params.set('t', (Math.round(currentTime * 100) / 100).toString());
-    params.set('w', currentWeather);
-    if (currentBaechle) {
-      params.set('b', '1');
+    if (currentBaechle) params.set('b', '1');
+    if (!currentMensa) params.set('m', '0');
+    if (currentActiveStop && currentActiveStop !== 'overview') {
+      params.set('stop', currentActiveStop);
     }
-    if (includeCamera || !currentStopId) {
+    if (includeCamera) {
       const view = cameraCtrl.getViewState();
       params.set('eye', view.eye.join(','));
       params.set('at', view.target.join(','));
     }
-    const nextHash = `#${params.toString()}`;
+    return `#${params.toString()}`;
+  };
+
+  const syncHash = (includeCamera = false): void => {
+    const nextHash = buildShareHash(includeCamera);
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, '', nextHash);
     }
   };
 
   const scheduleHashSync = (): void => {
-    if (hashSyncTimer !== 0) return;
+    if (hashSyncTimer !== null) {
+      window.clearTimeout(hashSyncTimer);
+    }
     hashSyncTimer = window.setTimeout(() => {
-      hashSyncTimer = 0;
-      writeHash(false);
-    }, 220);
+      hashSyncTimer = null;
+      syncHash(false);
+    }, 150);
   };
 
-  const updateWeatherButtons = (preset: WeatherPreset): void => {
-    const buttons = weatherGroup.querySelectorAll<HTMLButtonElement>('button[value]');
-    for (const btn of buttons) {
-      btn.setAttribute('aria-pressed', btn.value === preset ? 'true' : 'false');
+  const updatePressedGroup = (container: HTMLElement, activeValue: string): void => {
+    const buttons = container.querySelectorAll<HTMLButtonElement>('button[value]');
+    buttons.forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.value === activeValue ? 'true' : 'false');
+    });
+  };
+
+  const applyCategoryFilter = (cat: PlaceCategory): void => {
+    currentCategory = cat;
+    const tabs = placeCatsGroup.querySelectorAll<HTMLButtonElement>('button[value]');
+    tabs.forEach((tab) => {
+      tab.setAttribute('aria-selected', tab.value === cat ? 'true' : 'false');
+    });
+    for (const [id, btn] of placeButtons.entries()) {
+      const stop = stopById.get(id);
+      const show = cat === 'all' || stop?.category === cat;
+      btn.classList.toggle('is-hidden', !show);
     }
   };
 
-  const updateStopHighlight = (stopId: string | null): void => {
-    for (const [id, btn] of placeButtons) {
-      if (id === stopId) {
-        btn.setAttribute('aria-current', 'true');
-      } else {
-        btn.removeAttribute('aria-current');
-      }
-    }
-    for (const pin of pins) {
-      pin.button.classList.toggle('is-active', pin.stopId === stopId);
-    }
+  // Event listeners
+  const onDayNightClick = (event: Event): void => {
+    const target = event.target as HTMLElement | null;
+    const btn = target?.closest<HTMLButtonElement>('button[value]');
+    if (!btn || !isTimeMode(btn.value)) return;
+    currentMode = btn.value;
+    updatePressedGroup(dayNightGroup, currentMode);
+    callbacks.onModeChange(currentMode);
+    scheduleHashSync();
   };
+  dayNightGroup.addEventListener('click', onDayNightClick);
 
-  // Wire HUD interactions
-  tourBtn.addEventListener('click', () => {
+  const onDragModeClick = (event: Event): void => {
+    const target = event.target as HTMLElement | null;
+    const btn = target?.closest<HTMLButtonElement>('button[value]');
+    if (!btn || !isDragMode(btn.value)) return;
+    currentDragMode = btn.value;
+    updatePressedGroup(dragModeGroup, currentDragMode);
+    callbacks.onDragModeChange(currentDragMode);
+    scheduleHashSync();
+  };
+  dragModeGroup.addEventListener('click', onDragModeClick);
+
+  const onPlaceCatClick = (event: Event): void => {
+    const target = event.target as HTMLElement | null;
+    const btn = target?.closest<HTMLButtonElement>('button[value]');
+    if (!btn || !isPlaceCategory(btn.value)) return;
+    applyCategoryFilter(btn.value);
+  };
+  placeCatsGroup.addEventListener('click', onPlaceCatClick);
+
+  const onTourClick = (): void => {
     callbacks.onToggleTour();
-  });
+  };
+  tourBtn.addEventListener('click', onTourClick);
 
-  lifeToggle.addEventListener('change', () => {
+  const onLifeChange = (): void => {
     callbacks.onLifeToggle(lifeToggle.checked);
-  });
+  };
+  lifeToggle.addEventListener('change', onLifeChange);
 
-  baechleToggle.addEventListener('change', () => {
+  const onBaechleChange = (): void => {
     currentBaechle = baechleToggle.checked;
-    uniforms.baechleGlow.value = currentBaechle ? 1 : 0;
+    sharedUniforms.baechleGlow.value = currentBaechle ? 1 : 0;
     callbacks.onBaechleToggle(currentBaechle);
     scheduleHashSync();
-  });
+  };
+  baechleToggle.addEventListener('change', onBaechleChange);
 
-  weatherGroup.addEventListener('click', (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    const btn = target.closest<HTMLButtonElement>('button[value]');
-    if (!btn || !isWeatherPreset(btn.value)) return;
-    currentWeather = btn.value;
-    updateWeatherButtons(currentWeather);
-    callbacks.onWeatherChange(currentWeather);
+  const onMensaChange = (): void => {
+    currentMensa = mensaToggle.checked;
+    callbacks.onMensaToggle(currentMensa);
     scheduleHashSync();
-  });
+  };
+  mensaToggle.addEventListener('change', onMensaChange);
 
-  timeSlider.addEventListener('input', () => {
-    if (dayPlaying) {
-      dayPlaying = false;
-      playDayBtn.classList.remove('is-playing');
-      playDayBtn.textContent = '▶';
-      playDayBtn.setAttribute('aria-label', 'Play the day');
-    }
-    const val = Number(timeSlider.value);
-    if (!Number.isFinite(val)) return;
-    currentTime = val;
-    clockOut.textContent = formatClock(val);
-    callbacks.onTimeChange(val);
-    scheduleHashSync();
-  });
-
-  playDayBtn.addEventListener('click', () => {
-    dayPlaying = !dayPlaying;
-    playDayBtn.classList.toggle('is-playing', dayPlaying);
-    playDayBtn.textContent = dayPlaying ? '⏸' : '▶';
-    playDayBtn.setAttribute('aria-label', dayPlaying ? 'Pause the day' : 'Play the day');
-    if (!dayPlaying) {
-      scheduleHashSync();
-    }
-  });
-
-  shareBtn.addEventListener('click', () => {
-    writeHash(true);
+  const onShareClick = async (): Promise<void> => {
+    const fullHash = buildShareHash(true);
+    window.history.replaceState(null, '', fullHash);
     const shareUrl = window.location.href;
-    const markCopied = (): void => {
-      shareBtn.textContent = 'Copied!';
-      shareBtn.classList.add('is-copied');
-      if (copyTimer !== 0) window.clearTimeout(copyTimer);
-      copyTimer = window.setTimeout(() => {
-        copyTimer = 0;
-        shareBtn.textContent = 'Link';
-        shareBtn.classList.remove('is-copied');
-      }, 1800);
-    };
-
-    if (navigator.clipboard && window.isSecureContext) {
-      void navigator.clipboard.writeText(shareUrl).then(markCopied).catch(markCopied);
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = shareUrl;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-      } finally {
-        document.body.removeChild(ta);
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        copied = true;
       }
-      markCopied();
+    } catch {
+      copied = false;
     }
+
+    if (copyTimer !== null) window.clearTimeout(copyTimer);
+    shareBtn.textContent = copied ? 'Copied' : 'URL Ready';
+    shareBtn.classList.add('is-copied');
+    copyTimer = window.setTimeout(() => {
+      shareBtn.textContent = 'Link';
+      shareBtn.classList.remove('is-copied');
+      copyTimer = null;
+    }, 1800);
+  };
+  shareBtn.addEventListener('click', () => {
+    void onShareClick();
   });
 
-  // Apply initial UI state
-  timeSlider.value = String(currentTime);
-  clockOut.textContent = formatClock(currentTime);
-  updateWeatherButtons(currentWeather);
-  baechleToggle.checked = currentBaechle;
-  uniforms.baechleGlow.value = currentBaechle ? 1 : 0;
-  updateStopHighlight(currentStopId);
+  // Sync initial DOM state
+  updatePressedGroup(dayNightGroup, currentMode);
+  updatePressedGroup(dragModeGroup, currentDragMode);
+  applyCategoryFilter(currentCategory);
+  baechleToggle.checked = initialBaechle;
+  sharedUniforms.baechleGlow.value = initialBaechle ? 1 : 0;
+  mensaToggle.checked = initialMensa;
 
-  const tmpProjected = new THREE.Vector3();
-  const tmpCamDir = new THREE.Vector3();
-  const tmpToPin = new THREE.Vector3();
+  const projVec = new THREE.Vector3();
+  const placedBoxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
 
   return {
     guideDom,
 
     getInitialState() {
       return {
-        stopId: initialStopId,
-        timeHours: initialTime,
-        weather: initialWeather,
+        mode: initialMode,
+        dragMode: initialDragMode,
         baechleGlow: initialBaechle,
+        mensaHighlight: initialMensa,
         eye: eyeTuple,
         target: targetTuple,
+        stopId: validStopId,
       };
     },
 
     setActiveStop(stopId) {
-      currentStopId = stopId;
-      updateStopHighlight(stopId);
+      currentActiveStop = stopId;
+      for (const [id, btn] of placeButtons.entries()) {
+        const active = id === stopId;
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        if (active) {
+          btn.setAttribute('aria-current', 'true');
+        } else {
+          btn.removeAttribute('aria-current');
+        }
+        btn.classList.toggle('is-active', active);
+      }
+      for (const pin of pins) {
+        pin.button.classList.toggle('is-active', pin.stop.id === stopId);
+      }
       scheduleHashSync();
     },
 
     setTourPlaying(playing) {
       tourBtn.classList.toggle('is-playing', playing);
-      tourBtn.textContent = playing ? '⏸ Pause tour' : '▶ Guided tour';
+      tourBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+      tourBtn.textContent = playing ? '❚❚ Pause tour' : '▶ Guided tour';
     },
 
-    setTime(hours, syncHash = false) {
-      currentTime = ((hours % 24) + 24) % 24;
-      timeSlider.value = String(currentTime);
-      clockOut.textContent = formatClock(currentTime);
-      if (syncHash) scheduleHashSync();
+    setMode(mode, sync = false) {
+      currentMode = mode;
+      updatePressedGroup(dayNightGroup, mode);
+      if (sync) syncHash(false);
     },
 
-    setWeather(preset, syncHash = false) {
-      currentWeather = preset;
-      updateWeatherButtons(preset);
-      if (syncHash) scheduleHashSync();
+    setDragMode(mode, sync = false) {
+      currentDragMode = mode;
+      updatePressedGroup(dragModeGroup, mode);
+      if (sync) syncHash(false);
     },
 
-    setBaechle(active, syncHash = false) {
+    setBaechle(active, sync = false) {
       currentBaechle = active;
       baechleToggle.checked = active;
-      uniforms.baechleGlow.value = active ? 1 : 0;
-      if (syncHash) scheduleHashSync();
+      sharedUniforms.baechleGlow.value = active ? 1 : 0;
+      if (sync) syncHash(false);
     },
 
-    isDayPlaying() {
-      return dayPlaying;
-    },
-
-    setDayPlaying(playing) {
-      dayPlaying = playing;
-      playDayBtn.classList.toggle('is-playing', playing);
-      playDayBtn.textContent = playing ? '⏸' : '▶';
-      playDayBtn.setAttribute('aria-label', playing ? 'Pause the day' : 'Play the day');
+    setMensaHighlight(active, sync = false) {
+      currentMensa = active;
+      mensaToggle.checked = active;
+      if (sync) syncHash(false);
     },
 
     setStatus(message) {
@@ -384,57 +407,98 @@ export function createHud(
     },
 
     updateLabels(camera) {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
-      camera.getWorldDirection(tmpCamDir);
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (vw === 0 || vh === 0) return;
 
-      for (const pin of pins) {
-        tmpToPin.subVectors(pin.worldPos, camera.position);
-        const inFront = tmpToPin.dot(tmpCamDir) > 0;
-        if (!inFront) {
-          if (pin.visible) {
-            pin.visible = false;
-            pin.button.style.display = 'none';
-          }
+      const candidates: {
+        pin: PinEntry;
+        sx: number;
+        sy: number;
+        dist: number;
+        score: number;
+      }[] = [];
+
+      for (let i = 0; i < pins.length; i++) {
+        const pin = pins[i];
+        const isActive = pin.stop.id === currentActiveStop;
+        const isMensaHighlighted = Boolean(pin.stop.isMensa) && currentMensa;
+        const isCatHidden =
+          currentCategory !== 'all' &&
+          pin.stop.category !== currentCategory &&
+          !isActive &&
+          !isMensaHighlighted;
+
+        if (isCatHidden) {
+          pin.button.classList.add('is-hidden');
           continue;
         }
 
-        tmpProjected.copy(pin.worldPos).project(camera);
-        if (tmpProjected.z > 1 || tmpProjected.z < -1) {
-          if (pin.visible) {
-            pin.visible = false;
-            pin.button.style.display = 'none';
-          }
+        const dist = camera.position.distanceTo(pin.worldPos);
+        const maxVisDist = isMensaHighlighted || isActive ? 13500 : pin.stop.category === 'campus' ? 8500 : 6200;
+
+        projVec.copy(pin.worldPos).project(camera);
+        const behind = projVec.z > 1 || projVec.z < -1;
+        const sx = (projVec.x * 0.5 + 0.5) * vw;
+        const sy = (-projVec.y * 0.5 + 0.5) * vh;
+        const outOfView = sx < -80 || sx > vw + 80 || sy < -40 || sy > vh + 40;
+
+        if (behind || outOfView || dist > maxVisDist) {
+          pin.button.classList.add('is-hidden');
           continue;
         }
 
-        const sx = (tmpProjected.x * 0.5 + 0.5) * width;
-        const sy = (-tmpProjected.y * 0.5 + 0.5) * height;
-        const onScreen = sx >= -40 && sx <= width + 40 && sy >= -20 && sy <= height + 40;
+        // Priority score: active stop first, then Mensa highlights, then landmarks/proximity
+        const score = (isActive ? 1e6 : 0) + (isMensaHighlighted ? 2e4 : 0) + pin.priority * 1000 - dist * 0.1;
+        candidates.push({ pin, sx, sy, dist, score });
+      }
 
-        if (!onScreen) {
-          if (pin.visible) {
-            pin.visible = false;
-            pin.button.style.display = 'none';
+      candidates.sort((a, b) => b.score - a.score);
+      placedBoxes.length = 0;
+
+      for (let i = 0; i < candidates.length; i++) {
+        const c = candidates[i];
+        const halfW = c.pin.stop.isMensa ? 78 : 58;
+        const halfH = 15;
+        const x0 = c.sx - halfW;
+        const x1 = c.sx + halfW;
+        const y0 = c.sy - halfH;
+        const y1 = c.sy + halfH;
+
+        let overlaps = false;
+        const forceKeep = c.pin.stop.id === currentActiveStop || Boolean(c.pin.stop.isMensa && currentMensa && c.dist > 1400);
+        if (!forceKeep) {
+          for (let j = 0; j < placedBoxes.length; j++) {
+            const b = placedBoxes[j];
+            if (x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0) {
+              overlaps = true;
+              break;
+            }
           }
+        }
+
+        if (overlaps) {
+          c.pin.button.classList.add('is-hidden');
           continue;
         }
 
-        if (!pin.visible) {
-          pin.visible = true;
-          pin.button.style.display = 'inline-flex';
-        }
-
-        if (Math.abs(sx - pin.lastX) > 0.25 || Math.abs(sy - pin.lastY) > 0.25) {
-          pin.lastX = sx;
-          pin.lastY = sy;
-          pin.button.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-        }
+        placedBoxes.push({ x0, y0, x1, y1 });
+        c.pin.button.classList.remove('is-hidden');
+        c.pin.button.style.transform = `translate3d(${Math.round(c.sx)}px, ${Math.round(c.sy)}px, 0) translate(-50%, -100%)`;
+        c.pin.button.style.opacity = String(THREE.MathUtils.clamp(1.2 - c.dist / 9500, 0.72, 1));
       }
     },
 
-    syncHashNow() {
-      writeHash(false);
+    dispose() {
+      dayNightGroup.removeEventListener('click', onDayNightClick);
+      dragModeGroup.removeEventListener('click', onDragModeClick);
+      placeCatsGroup.removeEventListener('click', onPlaceCatClick);
+      tourBtn.removeEventListener('click', onTourClick);
+      lifeToggle.removeEventListener('change', onLifeChange);
+      baechleToggle.removeEventListener('change', onBaechleChange);
+      mensaToggle.removeEventListener('change', onMensaChange);
+      if (hashSyncTimer !== null) window.clearTimeout(hashSyncTimer);
+      if (copyTimer !== null) window.clearTimeout(copyTimer);
     },
   };
 }

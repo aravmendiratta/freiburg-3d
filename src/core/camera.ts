@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import CameraControls from 'camera-controls';
-import type { TerrainSampler } from '../types/city';
+import type { DragMode, TerrainSampler } from '../types/city';
 
 CameraControls.install({ THREE });
 
@@ -19,6 +19,9 @@ export interface CityCameraController {
   jumpTo(eye: [number, number, number], target: [number, number, number]): void;
   /** Toggle slow orbital azimuth rotation (e.g., during tour dwell). */
   setAutoRotate(enabled: boolean, speedRadPerSec?: number): void;
+  /** Switch left-drag behavior between map panning and 3D orbiting. */
+  setDragMode(mode: DragMode): void;
+  getDragMode(): DragMode;
   /** Allow external controllers (like tour guide) to pause/resume arrow key movement. */
   setArrowNavigationBlocked(blocked: boolean): void;
   /** Register callback fired whenever the user manually interacts with the camera. */
@@ -54,23 +57,41 @@ export function createCameraController(
   controls.smoothTime = 0.08;
   controls.draggingSmoothTime = 0.06;
   controls.restThreshold = 0.02;
-  controls.minDistance = 24;
-  controls.maxDistance = 4400;
-  controls.minPolarAngle = 0.08;
-  controls.maxPolarAngle = Math.PI * 0.465;
+  controls.minDistance = 14;
+  controls.maxDistance = 14000;
+  controls.minPolarAngle = 0.06;
+  controls.maxPolarAngle = Math.PI * 0.485;
   controls.dollyToCursor = true;
-  controls.dollySpeed = 0.85;
-  controls.truckSpeed = 1.65;
-  controls.azimuthRotateSpeed = 0.85;
-  controls.polarRotateSpeed = 0.85;
+  controls.dollySpeed = 1.05;
+  controls.truckSpeed = 2.0;
+  controls.azimuthRotateSpeed = 0.9;
+  controls.polarRotateSpeed = 0.9;
 
-  // Keep camera comfortably within the Freiburg / Black Forest domain
+  // Wide basin bounds so users can zoom way out and roam to suburbs & Black Forest
   const bounds = new THREE.Box3(
-    new THREE.Vector3(-9000, -100, -9000),
-    new THREE.Vector3(9000, 4500, 9000)
+    new THREE.Vector3(-12000, -100, -12000),
+    new THREE.Vector3(12000, 7500, 12000)
   );
   controls.setBoundary(bounds);
-  controls.boundaryEnclosesCamera = true;
+  controls.boundaryEnclosesCamera = false;
+
+  let dragMode: DragMode = 'pan';
+  let shiftHeld = false;
+  const applyPointerBindings = (): void => {
+    const leftPans = shiftHeld ? dragMode !== 'pan' : dragMode === 'pan';
+    controls.mouseButtons.left = leftPans
+      ? CameraControls.ACTION.TRUCK
+      : CameraControls.ACTION.ROTATE;
+    controls.mouseButtons.right = leftPans
+      ? CameraControls.ACTION.ROTATE
+      : CameraControls.ACTION.TRUCK;
+    controls.mouseButtons.middle = CameraControls.ACTION.DOLLY;
+    controls.touches.one = leftPans
+      ? CameraControls.ACTION.TOUCH_TRUCK
+      : CameraControls.ACTION.TOUCH_ROTATE;
+    controls.touches.two = CameraControls.ACTION.TOUCH_DOLLY_ROTATE;
+  };
+  applyPointerBindings();
 
   const pressedKeys = new Set<string>();
   const interactListeners = new Set<() => void>();
@@ -109,6 +130,10 @@ export function createCameraController(
     notifyUserInteract();
   };
 
+  const onPointerDown = (): void => {
+    notifyUserInteract();
+  };
+
   const isTypingTarget = (target: EventTarget | null): boolean => {
     if (!(target instanceof HTMLElement)) return false;
     const tag = target.tagName;
@@ -116,6 +141,10 @@ export function createCameraController(
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.key === 'Shift' && !shiftHeld) {
+      shiftHeld = true;
+      applyPointerBindings();
+    }
     if (isTypingTarget(e.target)) return;
     const code = e.code;
     const isMoveKey =
@@ -135,14 +164,23 @@ export function createCameraController(
   };
 
   const onKeyUp = (e: KeyboardEvent): void => {
+    if (e.key === 'Shift' && shiftHeld) {
+      shiftHeld = false;
+      applyPointerBindings();
+    }
     pressedKeys.delete(e.code);
   };
 
   const onBlur = (): void => {
     pressedKeys.clear();
+    if (shiftHeld) {
+      shiftHeld = false;
+      applyPointerBindings();
+    }
   };
 
   controls.addEventListener('controlstart', onControlStart);
+  domElement.addEventListener('pointerdown', onPointerDown, { passive: true });
   domElement.addEventListener('wheel', onWheel, { passive: true });
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -299,6 +337,15 @@ export function createCameraController(
       autoRotateSpeed = speedRadPerSec;
     },
 
+    setDragMode(mode) {
+      dragMode = mode;
+      applyPointerBindings();
+    },
+
+    getDragMode() {
+      return dragMode;
+    },
+
     setArrowNavigationBlocked(blocked) {
       arrowsBlocked = blocked;
       if (blocked) {
@@ -390,6 +437,7 @@ export function createCameraController(
     dispose() {
       cancelFlight();
       controls.removeEventListener('controlstart', onControlStart);
+      domElement.removeEventListener('pointerdown', onPointerDown);
       domElement.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

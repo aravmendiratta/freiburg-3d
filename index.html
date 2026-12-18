@@ -6,7 +6,7 @@
     <title>Freiburg in 3D — Interactive City Tour</title>
     <meta
       name="description"
-      content="An interactive 3D architectural tour of Freiburg im Breisgau with LoD2 buildings, Black Forest terrain, Bächle waterways, VAG trams, cyclists, dynamic weather, and 24-hour sunlight."
+      content="An interactive free-roam 3D tour of Freiburg im Breisgau with LoD2 buildings, Black Forest terrain, Bächle waterways, VAG trams with route signs, University campuses, student dorms, and SWFR Mensas."
     />
     <link
       rel="icon"
@@ -14,20 +14,38 @@
     />
   </head>
   <body>
-    <div id="labels" aria-label="Landmark pins"></div>
+    <div id="labels" aria-label="Landmark and Mensa pins"></div>
 
     <header class="panel" id="hud-panel">
       <div class="panel-head">
         <div>
           <h1>Freiburg</h1>
-          <p class="subtitle">Old Town, Bächle &amp; Black Forest</p>
+          <p class="subtitle">Old Town, Campus &amp; Black Forest</p>
         </div>
         <button id="share-btn" class="icon-btn" type="button" title="Copy shareable camera link" aria-label="Copy shareable link">
           Link
         </button>
       </div>
 
-      <nav id="places" aria-label="City landmarks and districts"></nav>
+      <div id="day-night" class="segmented" role="group" aria-label="Day or night lighting">
+        <button type="button" value="day" aria-pressed="true">☀ Day</button>
+        <button type="button" value="night" aria-pressed="false">☾ Night</button>
+      </div>
+
+      <div id="drag-mode" class="segmented segmented--subtle" role="group" aria-label="Free-roam mouse drag mode">
+        <button type="button" value="pan" aria-pressed="true">Pan Map</button>
+        <button type="button" value="orbit" aria-pressed="false">Orbit 3D</button>
+      </div>
+      <p class="nav-hint">Drag to roam · Right-drag / Shift: tilt · Scroll: zoom out · WASD: fly</p>
+
+      <div id="place-cats" class="cat-tabs" role="tablist" aria-label="Place categories">
+        <button type="button" role="tab" value="all" aria-selected="true">All</button>
+        <button type="button" role="tab" value="landmarks" aria-selected="false">Landmarks</button>
+        <button type="button" role="tab" value="campus" aria-selected="false">Uni &amp; Dorms</button>
+        <button type="button" role="tab" value="mensa" aria-selected="false">Mensas</button>
+      </div>
+
+      <nav id="places" aria-label="City landmarks, campuses and Mensas"></nav>
 
       <button id="tour" class="tour-btn" type="button">▶ Guided tour</button>
 
@@ -40,19 +58,10 @@
           <input id="baechle-toggle" type="checkbox" />
           <span>Highlight Bächle</span>
         </label>
-      </div>
-
-      <div id="weather" role="group" aria-label="Weather">
-        <button type="button" value="clear" aria-pressed="true">Clear</button>
-        <button type="button" value="rain" aria-pressed="false">Rain</button>
-        <button type="button" value="snow" aria-pressed="false">Snow</button>
-        <button type="button" value="fog" aria-pressed="false">Fog</button>
-      </div>
-
-      <div class="day">
-        <button id="play-day" type="button" aria-label="Play the day">▶</button>
-        <input id="time-slider" type="range" min="0" max="24" step="any" value="16" aria-label="Time of day" />
-        <output id="clock" for="time-slider">16:00</output>
+        <label class="life life--mensa">
+          <input id="mensa-toggle" type="checkbox" checked />
+          <span>Highlight SWFR Mensas</span>
+        </label>
       </div>
     </header>
 
@@ -66,7 +75,7 @@
         <div class="track"><div id="tour-bar"></div></div>
         <div class="tour-nav">
           <button id="tour-prev" type="button">‹ Back</button>
-          <span id="tour-progress">1 / 8</span>
+          <span id="tour-progress">1 / 19</span>
           <button id="tour-next" type="button">Next ›</button>
         </div>
       </div>
@@ -78,7 +87,7 @@
       (<a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>)
       · Map Data: ©
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>
-      · Elevation: Mapzen/AWS Terrarium
+      · Campus &amp; Mensa Info: SWFR · Elevation: Mapzen/AWS Terrarium
     </footer>
 
     <div id="loading">

@@ -629,6 +629,157 @@ footer a:hover {
   color: var(--ink-muted);
 }
 
+/* V2 Controls: Day/Night, Pan/Orbit Drag, Category Tabs, Scrollable Places & SWFR Mensa Pins */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(82, 66, 46, 0.08);
+  border: 1px solid var(--hairline);
+}
+
+.segmented button {
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.segmented button:hover {
+  color: var(--ink);
+  background: rgba(255, 252, 246, 0.55);
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--paper-strong, #fffdf9);
+  color: var(--accent, #a4412d);
+  box-shadow: 0 1px 3px rgba(36, 30, 24, 0.12);
+}
+
+.segmented--subtle button {
+  min-height: 26px;
+  font-size: 11px;
+}
+
+.segmented--subtle button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.nav-hint {
+  margin: -4px 0 2px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+
+.cat-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.cat-tabs button {
+  flex: 1 1 auto;
+  min-height: 25px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 252, 246, 0.55);
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.cat-tabs button:hover {
+  color: var(--ink);
+  border-color: var(--hairline-strong);
+}
+
+.cat-tabs button[aria-selected='true'] {
+  background: var(--accent, #a4412d);
+  border-color: var(--accent, #a4412d);
+  color: #fffcf7;
+}
+
+.cat-tabs button[value='mensa'][aria-selected='true'] {
+  background: #17784b;
+  border-color: #17784b;
+}
+
+#places {
+  max-height: 158px;
+  overflow-y: auto;
+  padding-right: 2px;
+  align-content: flex-start;
+  scrollbar-width: thin;
+}
+
+.place-btn.is-hidden {
+  display: none;
+}
+
+.place-btn--mensa {
+  border-color: rgba(23, 120, 75, 0.36);
+  color: #145c3a;
+  background: rgba(23, 120, 75, 0.08);
+}
+
+.place-btn--mensa:hover {
+  border-color: #17784b;
+  background: rgba(23, 120, 75, 0.16);
+}
+
+.place-btn--mensa[aria-pressed='true'],
+.place-btn--mensa.is-active {
+  background: #17784b;
+  border-color: #17784b;
+  color: #fffdf9;
+}
+
+.life--mensa input:checked {
+  accent-color: #17784b;
+}
+
+.pin--mensa {
+  border-color: rgba(34, 197, 116, 0.72) !important;
+  background: rgba(15, 74, 46, 0.92) !important;
+  color: #f3fff8 !important;
+}
+
+.pin.is-hidden {
+  display: none !important;
+}
+
+.pin--mensa::before {
+  content: 'SWFR';
+  width: auto;
+  height: auto;
+  border-radius: 4px;
+  padding: 1px 4px;
+  background: #20b46a;
+  color: #062817;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.pin--mensa:hover,
+.pin--mensa.is-active {
+  background: #17784b !important;
+  border-color: #9bf7c6 !important;
+}
+
 /* Mobile Responsive Bottom-Dock */
 @media (max-width: 640px) {
   .panel {
@@ -647,9 +798,15 @@ footer a:hover {
     font-size: 19px;
   }
 
+  .nav-hint {
+    display: none;
+  }
+
   #places {
+    max-height: none;
     flex-wrap: nowrap;
     overflow-x: auto;
+    overflow-y: hidden;
     padding-bottom: 2px;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
