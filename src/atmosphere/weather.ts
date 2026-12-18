@@ -92,9 +92,9 @@ export function dressWeatherSurface(
 
     shader.uniforms.uWet = uniforms.wet;
     shader.uniforms.uSnow = uniforms.snow;
-    shader.uniforms.uZenith = uniforms.zenith;
-    shader.uniforms.uHorizon = uniforms.horizon;
-    shader.uniforms.uCover = uniforms.cover;
+    shader.uniforms.uWthrZenith = uniforms.zenith;
+    shader.uniforms.uWthrHorizon = uniforms.horizon;
+    shader.uniforms.uWthrCover = uniforms.cover;
     shader.uniforms.uWthrTime = uniforms.time;
 
     shader.vertexShader = shader.vertexShader
@@ -133,11 +133,10 @@ float wthMaxC = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
 float wthMinC = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
 float wthChroma = wthMaxC - wthMinC;
 float wthLuma = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
-float wthGreyRoad = ( 1.0 - smoothstep( 0.03, 0.10, wthChroma ) ) * smoothstep( 0.015, 0.05, wthLuma ) * ( 1.0 - smoothstep( 0.26, 0.44, wthLuma ) );
-float wthTrackWave = sin( vWthrPos.x * 2.4 + vWthrPos.z * 0.55 ) * sin( vWthrPos.z * 2.4 - vWthrPos.x * 0.55 );
-float wthTracks = smoothstep( -0.15, 0.62, abs( wthTrackWave ) ) * wthGreyRoad;
-wthSnowCov *= mix( 1.0, mix( 0.72, 0.30, wthTracks ), wthGreyRoad );
-vec3 wthSnowCol = mix( vec3( 0.90, 0.94, 0.99 ), vec3( 0.54, 0.58, 0.63 ), wthTracks * 0.78 );`
+float wthGreyRoad = ( 1.0 - smoothstep( 0.015, 0.045, wthChroma ) ) * smoothstep( 0.03, 0.06, wthLuma ) * ( 1.0 - smoothstep( 0.16, 0.25, wthLuma ) );
+float wthTracks = smoothstep( 0.36, 0.72, wthFbm( vWthrPos.xz * 0.18 + vec2( 2.1, -3.4 ) ) ) * wthGreyRoad;
+wthSnowCov *= mix( 1.0, mix( 0.76, 0.34, wthTracks ), wthGreyRoad );
+vec3 wthSnowCol = mix( vec3( 0.90, 0.94, 0.99 ), vec3( 0.54, 0.58, 0.63 ), wthTracks * 0.72 );`
       : `
 float wthTracks = 0.0;
 vec3 wthSnowCol = vec3( 0.91, 0.95, 0.99 );`;
@@ -148,9 +147,9 @@ vec3 wthSnowCol = vec3( 0.91, 0.95, 0.99 );`;
         `#include <common>
 uniform float uWet;
 uniform float uSnow;
-uniform vec3 uZenith;
-uniform vec3 uHorizon;
-uniform float uCover;
+uniform vec3 uWthrZenith;
+uniform vec3 uWthrHorizon;
+uniform float uWthrCover;
 uniform float uWthrTime;
 
 varying vec3 vWthrPos;
@@ -219,7 +218,7 @@ metalnessFactor = mix( metalnessFactor, 0.0, wthSnowCov );
 if ( wthReflStr > 0.01 ) {
   vec3 wthViewDir = normalize( cameraPosition - vWthrPos );
   float wthGraz = pow( 1.0 - clamp( dot( wthViewDir, wthNorm ), 0.0, 1.0 ), 3.6 );
-  vec3 wthReflSky = mix( uHorizon, uZenith, 0.34 ) * mix( 1.0, 0.42, uCover );
+  vec3 wthReflSky = mix( uWthrHorizon, uWthrZenith, 0.34 ) * mix( 1.0, 0.42, uWthrCover );
   outgoingLight += wthReflSky * wthGraz * wthReflStr * ( 0.22 + 0.68 * wthPuddle );
 }
 #include <opaque_fragment>`

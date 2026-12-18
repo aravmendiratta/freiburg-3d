@@ -108,7 +108,8 @@ export function createHud(
 
   // Parse URL hash state once on boot
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const rawTime = Number(hashParams.get('t'));
+  const rawTimeStr = hashParams.get('t');
+  const rawTime = rawTimeStr !== null && rawTimeStr.trim() !== '' ? Number(rawTimeStr) : NaN;
   const initialTime = Number.isFinite(rawTime)
     ? Math.max(0, Math.min(24, rawTime))
     : Number(timeSlider.value) || 16;

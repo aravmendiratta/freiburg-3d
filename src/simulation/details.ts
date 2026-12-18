@@ -431,6 +431,16 @@ export function plantTrees(
     group.add(coniTrunks, coniCrowns);
   }
 
+  const exclZones: [number, number, number][] = [
+    [0.6, 39.1, 14],
+    [51.6, 39.1, 28],
+    [34.5, 104.5, 18],
+    [-242.7, 242.8, 12],
+    [142.6, 331.9, 12],
+    [726.3, 95.7, 10],
+    [-1139.1, -128.2, 24],
+  ];
+
   let bi = 0;
   let ci = 0;
   for (let i = 0; i < totalEntries; i++) {
@@ -439,6 +449,16 @@ export function plantTrees(
     const z = trees[base + 1];
     const rawScale = Math.max(0.35, trees[base + 2]);
     const kind = trees[base + 3];
+
+    let blocked = false;
+    for (let e = 0; e < exclZones.length; e++) {
+      const [ex, ez, er] = exclZones[e];
+      if (Math.hypot(x - ex, z - ez) < er) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
 
     const h = rawScale * unitFactor * (kind === 1 ? 1.32 : 1.0);
     const y = heightAt(x, z) - 0.14;
@@ -474,11 +494,15 @@ export function plantTrees(
   }
 
   if (broadTrunks && broadCrowns) {
+    broadTrunks.count = bi;
+    broadCrowns.count = bi;
     broadTrunks.instanceMatrix.needsUpdate = true;
     broadCrowns.instanceMatrix.needsUpdate = true;
     if (broadCrowns.instanceColor) broadCrowns.instanceColor.needsUpdate = true;
   }
   if (coniTrunks && coniCrowns) {
+    coniTrunks.count = ci;
+    coniCrowns.count = ci;
     coniTrunks.instanceMatrix.needsUpdate = true;
     coniCrowns.instanceMatrix.needsUpdate = true;
     if (coniCrowns.instanceColor) coniCrowns.instanceColor.needsUpdate = true;

@@ -509,16 +509,16 @@ export function buildLandmarks(
   });
 
   const ubGlass = makeMat(materials, nightEntries, {
-    color: LANDMARK_COLORS[7][0],
-    roughness: 0.13,
-    metalness: 0.84,
+    color: '#466a87',
+    roughness: 0.24,
+    metalness: 0.22,
     emissive: '#ffcf8a',
     maxEmissive: 0.52,
   });
   const ubRibs = makeMat(materials, nightEntries, {
-    color: LANDMARK_COLORS[7][1],
-    roughness: 0.32,
-    metalness: 0.74,
+    color: '#8898a6',
+    roughness: 0.38,
+    metalness: 0.28,
   });
 
   const herzWall = makeMat(materials, nightEntries, {
@@ -550,14 +550,14 @@ export function buildLandmarks(
   const b = new LandmarkBuilder();
 
   // =========================================================================
-  // 1. FREIBURG MINSTER (x = 53.0, z = 38.9) — 116 m West Tower + Nave + Choir
+  // 1. FREIBURG MINSTER (x = 38.6, z = 39.1) — 116 m West Tower + Nave + Choir
   // =========================================================================
   {
-    const wx = 53.0;
-    const wz = 38.9;
-    b.setTransform(wx, heightAt(wx, wz), wz, 0.08);
+    const wx = 38.6;
+    const wz = 39.1;
+    b.setTransform(wx, heightAt(wx, wz), wz, -0.02);
 
-    const tx = -38.0; // West tower sits on Münsterplatz edge facing West (-X)
+    const tx = -38.0; // West tower sits seamlessly joined to nave at (0.6, 39.1) facing Münsterplatz (-X)
 
     // Foundation plinth
     b.boxBase(minsterWall, 17.4, 2.8, 17.4, tx, -2.0, 0);
@@ -733,55 +733,55 @@ export function buildLandmarks(
   }
 
   // =========================================================================
-  // 2. HISTORISCHES KAUFHAUS (x = 34.3, z = 97.8) — Arcade, Gables & Oriel Turrets
+  // 2. HISTORISCHES KAUFHAUS (x = 35.0, z = 100.5) — Arcade, Gables & Oriel Turrets
   // =========================================================================
   {
-    const wx = 34.3;
-    const wz = 97.8;
-    b.setTransform(wx, heightAt(wx, wz), wz, 0.07);
+    const wx = 35.0;
+    const wz = 100.5;
+    b.setTransform(wx, heightAt(wx, wz), wz, -0.29);
 
-    // Main crimson hall body
-    b.boxBase(kaufhausWall, 36.4, 15.0, 14.2, 0, -1.5, 0.9);
+    // Main crimson hall body (survey-accurate 22.4 m width facing Münsterplatz)
+    b.boxBase(kaufhausWall, 22.4, 15.0, 13.0, 0, -1.5, 0.8);
     // Steep pitched clay roof
-    b.gablePrism(kaufhausRoof, 15.6, 11.4, 35.6, 0, 13.5, 0.9, Math.PI * 0.5);
+    b.gablePrism(kaufhausRoof, 14.4, 11.2, 21.8, 0, 13.5, 0.8, Math.PI * 0.5);
 
     // 5 Ground-Floor Stone Arcade Arches facing North (-Z) onto Münsterplatz
-    const bayW = 6.9;
-    const facadeZ = -6.7;
+    const bayW = 4.2;
+    const facadeZ = -6.1;
     // Recessed dark arcade shadow gallery behind the arches
-    b.boxBase(minsterRecess, 34.6, 6.0, 1.6, 0, 0, -5.8);
+    b.boxBase(minsterRecess, 21.2, 6.0, 1.4, 0, 0, -5.3);
     for (let i = 0; i < 5; i++) {
       const bx = (i - 2) * bayW;
-      b.archWall(kaufhausStone, bayW + 0.04, 6.5, 1.35, 4.4, 5.4, false, bx, 0, facadeZ, 0);
+      b.archWall(kaufhausStone, bayW + 0.04, 6.5, 1.2, 2.7, 5.1, false, bx, 0, facadeZ, 0);
       // Molded sandstone pier buttress & upper window with mullions
-      b.boxBase(kaufhausStone, 1.0, 6.6, 1.65, bx - bayW * 0.5, 0, facadeZ);
-      b.boxBase(kaufhausStone, 2.5, 4.2, 0.65, bx, 8.2, facadeZ - 0.15);
-      b.boxBase(warmGlass, 1.9, 3.5, 0.72, bx, 8.5, facadeZ - 0.18);
+      b.boxBase(kaufhausStone, 0.78, 6.6, 1.5, bx - bayW * 0.5, 0, facadeZ);
+      b.boxBase(kaufhausStone, 1.85, 4.2, 0.6, bx, 8.2, facadeZ - 0.15);
+      b.boxBase(warmGlass, 1.3, 3.5, 0.68, bx, 8.5, facadeZ - 0.18);
       if (i < 4) {
         // Golden Habsburg coat-of-arms relief plaque between bays
-        b.boxBase(gilded, 1.35, 1.9, 0.45, bx + bayW * 0.5, 9.4, facadeZ - 0.25);
+        b.boxBase(gilded, 0.95, 1.6, 0.42, bx + bayW * 0.5, 9.4, facadeZ - 0.24);
       }
     }
-    b.boxBase(kaufhausStone, 1.0, 6.6, 1.65, 2.5 * bayW, 0, facadeZ);
+    b.boxBase(kaufhausStone, 0.78, 6.6, 1.5, 2.5 * bayW, 0, facadeZ);
     // Eaves cornice molding
-    b.boxBase(kaufhausStone, 37.2, 0.75, 16.2, 0, 13.2, 0.5);
+    b.boxBase(kaufhausStone, 23.2, 0.75, 15.0, 0, 13.2, 0.5);
 
     // Roof dormers along Münsterplatz side
-    for (const dx of [-10.5, -3.5, 3.5, 10.5]) {
-      b.boxBase(kaufhausStone, 2.0, 2.6, 2.4, dx, 15.2, -3.8);
-      b.coneBase(kaufhausRoof, 1.5, 2.4, 4, dx, 17.8, -3.8, Math.PI * 0.25);
+    for (const dx of [-6.9, -2.3, 2.3, 6.9]) {
+      b.boxBase(kaufhausStone, 1.6, 2.4, 2.0, dx, 15.2, -3.5);
+      b.coneBase(kaufhausRoof, 1.25, 2.2, 4, dx, 17.6, -3.5, Math.PI * 0.25);
     }
 
     // Stepped Medieval Side Gables (Treppengiebel) on East & West ends
     for (const sx of [-1, 1]) {
-      b.steppedGable(kaufhausWall, 15.0, 12.6, 1.15, 7, sx * 18.0, 13.6, 0.9, Math.PI * 0.5);
-      b.steppedGable(kaufhausStone, 15.4, 12.8, 0.55, 7, sx * 18.35, 13.7, 0.9, Math.PI * 0.5);
+      b.steppedGable(kaufhausWall, 13.8, 12.2, 1.0, 7, sx * 11.1, 13.6, 0.8, Math.PI * 0.5);
+      b.steppedGable(kaufhausStone, 14.2, 12.4, 0.5, 7, sx * 11.4, 13.7, 0.8, Math.PI * 0.5);
     }
 
     // 2 Iconic Polygonal Corner Oriel Turrets (NW and NE corners)
     for (const sx of [-1, 1]) {
-      const tx = sx * 17.6;
-      const tz = -7.3;
+      const tx = sx * 10.8;
+      const tz = -6.7;
       // Stepped stone corbels supporting turret above arcade
       b.cylBase(kaufhausStone, 2.15, 0.65, 2.2, 8, tx, 4.6, tz, Math.PI / 8);
       // Octagonal crimson turret shaft
@@ -802,11 +802,11 @@ export function buildLandmarks(
   }
 
   // =========================================================================
-  // 3. MARTINSTOR (x = -246.3, z = 251.3) — Tram Arch Tower, Clock & Lantern
+  // 3. MARTINSTOR (x = -242.7, z = 242.8) — Tram Arch Tower, Clock & Lantern
   // =========================================================================
   {
-    const wx = -246.3;
-    const wz = 251.3;
+    const wx = -242.7;
+    const wz = 242.8;
     b.setTransform(wx, heightAt(wx, wz), wz, 0.26);
 
     // Side piers & lower stone base framing the wide tram/pedestrian arch along Z
@@ -853,11 +853,11 @@ export function buildLandmarks(
   }
 
   // =========================================================================
-  // 4. SCHWABENTOR (x = 158.2, z = 334.7) — Vaulted Portal, Stepped Gables & Clock
+  // 4. SCHWABENTOR (x = 142.6, z = 331.9) — Vaulted Portal, Stepped Gables & Clock
   // =========================================================================
   {
-    const wx = 158.2;
-    const wz = 334.7;
+    const wx = 142.6;
+    const wz = 331.9;
     b.setTransform(wx, heightAt(wx, wz), wz, -0.28);
 
     // Portal running along local X (Oberlinden street axis)
@@ -897,11 +897,11 @@ export function buildLandmarks(
   }
 
   // =========================================================================
-  // 5. SCHLOSSBERGTURM (x = 712.7, z = 92.2) — 35 m Hyperboloid Timber Lattice
+  // 5. SCHLOSSBERGTURM (x = 726.3, z = 95.7) — 35 m Hyperboloid Timber Lattice
   // =========================================================================
   {
-    const wx = 712.7;
-    const wz = 92.2;
+    const wx = 726.3;
+    const wz = 95.7;
     b.setTransform(wx, heightAt(wx, wz), wz, 0);
 
     // Embedded stone plinth so hilltop slope never exposes gaps
@@ -1072,11 +1072,11 @@ export function buildLandmarks(
   }
 
   // =========================================================================
-  // 7. UNIVERSITY LIBRARY UB FREIBURG (x = -544.8, z = 133.4) — Faceted Glass
+  // 7. UNIVERSITY LIBRARY UB FREIBURG (x = -541.0, z = 182.0) — Faceted Glass
   // =========================================================================
   {
-    const wx = -544.8;
-    const wz = 133.4;
+    const wx = -541.0;
+    const wz = 182.0;
     b.setTransform(wx, heightAt(wx, wz), wz, 0.28);
 
     // Granite plinth podium
@@ -1145,12 +1145,12 @@ export function buildLandmarks(
   }
 
   // =========================================================================
-  // 8. HERZ-JESU-KIRCHE (x = -985.1, z = -131.3) — Twin Spires & Rose Window
+  // 8. HERZ-JESU-KIRCHE (x = -1139.1, z = -128.2) — Twin Spires & Rose Window
   // =========================================================================
   {
-    const wx = -985.1;
-    const wz = -131.3;
-    b.setTransform(wx, heightAt(wx, wz), wz, 0.22);
+    const wx = -1139.1;
+    const wz = -128.2;
+    b.setTransform(wx, heightAt(wx, wz), wz, 0.05);
 
     // Central nave, aisles & transept
     b.boxBase(herzWall, 42.0, 18.5, 13.8, -4.0, -1.5, 0);

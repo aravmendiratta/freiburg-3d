@@ -73,66 +73,112 @@ export function createBuildingManager(
     material,
 
     addBuildingChunk(chunk: DecodedBuildingChunk): THREE.Mesh {
-      const n = chunk.vertexCount;
-      const positions = new Float32Array(n * 3);
-      const colors = new Float32Array(n * 3);
-      const aStyle = new Float32Array(n);
-      const aSeed = new Float32Array(n);
-      const aLandmark = new Float32Array(n);
-      const aUp = new Float32Array(n);
-      const stylesU8 = new Uint8Array(n);
-      const marksU8 = new Uint8Array(n);
-
-      const [ox, oy, oz] = chunk.origin;
+      const rawN = chunk.vertexCount;
       const rawPos = chunk.positions;
       const meta = chunk.meta;
+      const [ox, oy, oz] = chunk.origin;
+
+      // Filter out coarse LoD2 meshes directly replaced by bespoke 3D sculptures
+      // (matched by building seed + spatial proximity independent of b2 so full footprints are cleanly replaced)
+      const keepTri = new Uint8Array(Math.floor(rawN / 3));
+      let keepVerts = 0;
+      for (let t = 0; t < keepTri.length; t++) {
+        const i0 = t * 3;
+        const m4 = i0 * 4;
+        const b1 = meta[m4 + 1];
+
+        let skip = false;
+        if (
+          b1 === 194 ||
+          b1 === 165 ||
+          b1 === 52 ||
+          b1 === 30 ||
+          b1 === 6 ||
+          b1 === 142 ||
+          b1 === 223
+        ) {
+          const wx = ox + rawPos[i0 * 3] * 0.05;
+          const wz = oz + rawPos[i0 * 3 + 2] * 0.05;
+          if (
+            (b1 === 194 && Math.hypot(wx - 51.6, wz - 39.1) < 85) ||
+            (b1 === 165 && Math.hypot(wx - 33.8, wz - 105.7) < 35) ||
+            (b1 === 52 && Math.hypot(wx + 242.7, wz - 242.8) < 28) ||
+            (b1 === 30 && Math.hypot(wx - 142.6, wz - 331.9) < 28) ||
+            (b1 === 6 && Math.hypot(wx - 726.3, wz - 95.7) < 25) ||
+            (b1 === 142 && Math.hypot(wx + 541.6, wz - 187.5) < 75) ||
+            (b1 === 223 && Math.hypot(wx + 1139.1, wz + 128.2) < 55)
+          ) {
+            skip = true;
+          }
+        }
+        if (!skip) {
+          keepTri[t] = 1;
+          keepVerts += 3;
+        }
+      }
+
+      const positions = new Float32Array(keepVerts * 3);
+      const colors = new Float32Array(keepVerts * 3);
+      const aStyle = new Float32Array(keepVerts);
+      const aSeed = new Float32Array(keepVerts);
+      const aLandmark = new Float32Array(keepVerts);
+      const aUp = new Float32Array(keepVerts);
+      const stylesU8 = new Uint8Array(keepVerts);
+      const marksU8 = new Uint8Array(keepVerts);
 
       const wallCount = BUILDING_PALETTES.walls.length;
       const pitchedCount = BUILDING_PALETTES.pitchedRoofs.length;
       const flatCount = BUILDING_PALETTES.flatRoofs.length;
 
-      for (let i = 0; i < n; i++) {
-        const p3 = i * 3;
-        positions[p3] = ox + rawPos[p3] * 0.05;
-        positions[p3 + 1] = oy + rawPos[p3 + 1] * 0.05;
-        positions[p3 + 2] = oz + rawPos[p3 + 2] * 0.05;
+      let outIdx = 0;
+      for (let t = 0; t < keepTri.length; t++) {
+        if (!keepTri[t]) continue;
+        for (let k = 0; k < 3; k++) {
+          const i = t * 3 + k;
+          const srcP3 = i * 3;
+          const dstP3 = outIdx * 3;
+          positions[dstP3] = ox + rawPos[srcP3] * 0.05;
+          positions[dstP3 + 1] = oy + rawPos[srcP3 + 1] * 0.05;
+          positions[dstP3 + 2] = oz + rawPos[srcP3 + 2] * 0.05;
 
-        const m4 = i * 4;
-        const b0 = meta[m4];     // style 0..7
-        const b1 = meta[m4 + 1]; // seed 0..255
-        const b2 = meta[m4 + 2]; // landmark 0..8
-        const b3 = meta[m4 + 3]; // height above base * 4
+          const m4 = i * 4;
+          const b0 = meta[m4];     // style 0..7
+          const b1 = meta[m4 + 1]; // seed 0..255
+          const b2 = meta[m4 + 2]; // landmark 0..8
+          const b3 = meta[m4 + 3]; // height above base * 4
 
-        aStyle[i] = b0;
-        aSeed[i] = b1;
-        aLandmark[i] = b2;
-        aUp[i] = b3 * 0.25;
-        stylesU8[i] = b0;
-        marksU8[i] = b2;
+          aStyle[outIdx] = b0;
+          aSeed[outIdx] = b1;
+          aLandmark[outIdx] = b2;
+          aUp[outIdx] = b3 * 0.25;
+          stylesU8[outIdx] = b0;
+          marksU8[outIdx] = b2;
 
-        let color: THREE.Color;
-        const lmColors = b2 > 0 ? landmarkColorCache.get(b2) : undefined;
-        if (lmColors) {
-          if (b0 === 0) {
-            color = lmColors[1];
-          } else if (b0 === 1 || b0 === 7) {
-            color = lmColors[2];
+          let color: THREE.Color;
+          const lmColors = b2 > 0 ? landmarkColorCache.get(b2) : undefined;
+          if (lmColors) {
+            if (b0 === 0) {
+              color = lmColors[1];
+            } else if (b0 === 1 || b0 === 7) {
+              color = lmColors[2];
+            } else {
+              color = lmColors[0];
+            }
+          } else if (b0 === 7) {
+            color = BUILDING_PALETTES.solar;
+          } else if (b0 === 0) {
+            color = BUILDING_PALETTES.pitchedRoofs[b1 % pitchedCount];
+          } else if (b0 === 1) {
+            color = BUILDING_PALETTES.flatRoofs[b1 % flatCount];
           } else {
-            color = lmColors[0];
+            color = BUILDING_PALETTES.walls[b1 % wallCount];
           }
-        } else if (b0 === 7) {
-          color = BUILDING_PALETTES.solar;
-        } else if (b0 === 0) {
-          color = BUILDING_PALETTES.pitchedRoofs[b1 % pitchedCount];
-        } else if (b0 === 1) {
-          color = BUILDING_PALETTES.flatRoofs[b1 % flatCount];
-        } else {
-          color = BUILDING_PALETTES.walls[b1 % wallCount];
-        }
 
-        colors[p3] = color.r;
-        colors[p3 + 1] = color.g;
-        colors[p3 + 2] = color.b;
+          colors[dstP3] = color.r;
+          colors[dstP3 + 1] = color.g;
+          colors[dstP3 + 2] = color.b;
+          outIdx++;
+        }
       }
 
       const geometry = new THREE.BufferGeometry();

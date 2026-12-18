@@ -2,14 +2,14 @@ import type { TerrainSampler, TourStop } from '../types/city';
 
 export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
   const hOverview = heightAt(0, 0);
-  const hMinster = heightAt(53.0, 38.9);
-  const hBaechle = heightAt(164.2, 177.9);
-  const hBertold = heightAt(-210, 200);
-  const hMartinstor = heightAt(-246.3, 251.3);
+  const hMinster = heightAt(51.6, 39.1);
+  const hBaechle = heightAt(125, 175);
+  const hBertold = heightAt(-215, 195);
+  const hMartinstor = heightAt(-242.7, 242.8);
   const hSchwaben = heightAt(95, 305);
-  const hSchwabentor = heightAt(158.2, 334.7);
-  const hSchloss = heightAt(712.7, 92.2);
-  const hUni = heightAt(-620, 55);
+  const hSchwabentor = heightAt(142.6, 331.9);
+  const hSchloss = heightAt(726.3, 95.7);
+  const hUni = heightAt(-580, 120);
   const hWiwili = heightAt(-753.8, -49.0);
   const hVauban = heightAt(-1911.3, 2223.5);
 
@@ -42,9 +42,9 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
         ['Bells', '19 (Hosanna, 1258)'],
         ['Square', 'Münsterplatz'],
       ],
-      eye: [-145, heightAt(-145, 235) + 128, 235],
-      target: [53.0, hMinster + 46, 38.9],
-      tag: [53.0, hMinster + 124, 38.9],
+      eye: [-125, heightAt(-125, -62) + 114, -62],
+      target: [28.0, hMinster + 34, 48.0],
+      tag: [0.6, hMinster + 124, 39.1],
       landmarkId: 1,
     },
     {
@@ -60,9 +60,9 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
         ['Source', 'Dreisam / Gewerbekanal'],
         ['Slope', 'Natural gravity flow'],
       ],
-      eye: [45, heightAt(45, 295) + 64, 295],
-      target: [164.2, hBaechle + 6, 177.9],
-      tag: [164.2, hBaechle + 28, 177.9],
+      eye: [55, heightAt(55, 255) + 92, 255],
+      target: [125, hBaechle + 4, 175],
+      tag: [125, hBaechle + 28, 175],
     },
     {
       id: 'bertoldsbrunnen',
@@ -77,9 +77,9 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
         ['Transit Hub', '4 VAG tram lines'],
         ['Axis', 'Kaiser-Joseph-Straße'],
       ],
-      eye: [-395, heightAt(-395, 80) + 102, 80],
-      target: [-210, hBertold + 16, 200],
-      tag: [-246.3, hMartinstor + 65, 251.3],
+      eye: [-385, heightAt(-385, 85) + 98, 85],
+      target: [-215, hBertold + 16, 195],
+      tag: [-242.7, hMartinstor + 65, 242.8],
       landmarkId: 3,
     },
     {
@@ -95,9 +95,9 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
         ['Square', 'Augustinerplatz'],
         ['District', 'Schneckenvorstadt / Insel'],
       ],
-      eye: [-80, heightAt(-80, 445) + 92, 445],
+      eye: [-75, heightAt(-75, 445) + 92, 445],
       target: [95, hSchwaben + 14, 305],
-      tag: [158.2, hSchwabentor + 52, 334.7],
+      tag: [142.6, hSchwabentor + 52, 331.9],
       landmarkId: 4,
     },
     {
@@ -113,9 +113,9 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
         ['Timber', 'Local Douglas fir'],
         ['Access', 'Schlossbergbahn & trails'],
       ],
-      eye: [960, Math.max(heightAt(960, 210), hSchloss) + 76, 210],
-      target: [712.7, hSchloss + 18, 92.2],
-      tag: [712.7, hSchloss + 48, 92.2],
+      eye: [965, Math.max(heightAt(965, 210), hSchloss) + 74, 210],
+      target: [726.3, hSchloss + 18, 95.7],
+      tag: [726.3, hSchloss + 48, 95.7],
       landmarkId: 5,
     },
     {
@@ -131,8 +131,8 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
         ['Bridge Built', '1886 (pedestrian/cycle)'],
         ['Daily Cyclists', '~12,000+ crossings'],
       ],
-      eye: [-435, heightAt(-435, 240) + 112, 240],
-      target: [-620, hUni + 14, 55],
+      eye: [-410, heightAt(-410, 290) + 118, 290],
+      target: [-580, hUni + 14, 120],
       tag: [-753.8, hWiwili + 24, -49.0],
       landmarkId: 6,
     },

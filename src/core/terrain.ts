@@ -430,6 +430,7 @@ function createLampSprite(): HTMLCanvasElement {
 function paintLamps(
   canvas: HTMLCanvasElement,
   city: CityData,
+  heightAt: TerrainSampler,
   x0: number,
   x1: number,
   z0: number,
@@ -452,24 +453,25 @@ function paintLamps(
   ctx.globalCompositeOperation = 'lighter';
 
   const stampLamp = (lx: number, lz: number, radius: number) => {
+    if (heightAt(lx, lz) > 312) return;
     ctx.drawImage(sprite, lx - radius, lz - radius, radius * 2, radius * 2);
   };
 
-  // Streetlamps spaced every ~26 m along roads and Old Town walkways
+  // Streetlamps spaced every ~26 m along urban roads and Old Town pedestrian walkways (skip forest paths & mountain slopes)
   const stepDist = 26;
   for (const line of city.lines) {
     if (line.p.length < 2) continue;
     const isRoad = line.k === 'road';
-    const isWalk = line.k === 'walk' || line.k === 'path';
+    const isWalk = line.k === 'walk';
     if (!isRoad && !isWalk) continue;
 
-    // Limit walkway lamps mainly to Old Town & inner neighborhoods to avoid rural forest paths
+    // Limit walkway lamps strictly to the flat Old Town & inner neighborhoods
     if (isWalk) {
       const [sx, sz] = line.p[0];
-      if (Math.hypot(sx, sz) > 1300) continue;
+      if (Math.hypot(sx, sz) > 1100 || heightAt(sx, sz) > 305) continue;
     }
 
-    const radius = isRoad ? clamp(line.w * 1.45, 13, 21) : 11;
+    const radius = isRoad ? clamp(line.w * 1.35, 11, 18) : 9.5;
     let carry = 0;
 
     for (let i = 0; i < line.p.length - 1; i++) {
@@ -654,7 +656,7 @@ export function buildTerrainScene(
   const lampCanvas = document.createElement('canvas');
   lampCanvas.width = texSize;
   lampCanvas.height = texSize;
-  paintLamps(lampCanvas, city, ix0, ix1, iz0, iz1);
+  paintLamps(lampCanvas, city, heightAt, ix0, ix1, iz0, iz1);
 
   const lampGlowTex = new THREE.CanvasTexture(lampCanvas);
   lampGlowTex.colorSpace = THREE.SRGBColorSpace;
