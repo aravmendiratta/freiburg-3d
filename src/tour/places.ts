@@ -47,11 +47,11 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
     },
     {
       id: 'minster',
-      label: 'Minster',
-      pinLabel: 'Freiburg Minster',
+      label: 'Münster',
+      pinLabel: 'Freiburger Münster',
       category: 'landmarks',
       kicker: 'Münsterplatz · Plate I',
-      title: 'Freiburg Minster',
+      title: 'Freiburger Münster',
       text:
         'Carved from warm Kaiserstuhl and Black Forest red sandstone, the 116-meter West Tower is the only Gothic spire in Germany completed in the Middle Ages. Its pierced stone filigree rises above the daily farmers’ market on Münsterplatz.',
       facts: [
@@ -200,7 +200,7 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       kicker: 'Schlossberg Ridge · 456 m ASL',
       title: 'Schlossberg & Lookout',
       text:
-        'Once crowned by Vauban’s star fortresses, the wooded porphyry spur rises directly behind the Old Town’s eastern rooftops. Climbing the 153 steel spiral treads of the 35-meter tower opens sightlines from the Minster spire to the Kaiserstuhl.',
+        'Once crowned by Vauban’s star fortresses, the wooded porphyry spur rises directly behind the Old Town’s eastern rooftops. Climbing the 153 steel spiral treads of the 35-meter tower opens sightlines from the Münster spire to the Kaiserstuhl.',
       facts: [
         ['Ridge Elevation', '~456 m ASL'],
         ['Tower Height', '35 m'],

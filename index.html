@@ -6,11 +6,11 @@
     <title>Freiburg in 3D — Interactive City Tour</title>
     <meta
       name="description"
-      content="An interactive free-roam 3D tour of Freiburg im Breisgau with LoD2 buildings, Black Forest terrain, Bächle waterways, VAG trams with route signs, University campuses, student dorms, and SWFR Mensas."
+      content="An interactive free-roam 3D tour of Freiburg im Breisgau with LoD2 buildings, Black Forest terrain, Bächle waterways, VAG trams with route signs, trains, aircraft, University campuses, student dorms, and SWFR Mensas."
     />
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23a4412d' d='M8 1L5 6h2v9h2V6h2z'/></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23d96240' d='M8 1L5 6h2v9h2V6h2z'/></svg>"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,60 +20,68 @@
     />
   </head>
   <body>
-    <div id="labels" aria-label="Landmark and Mensa pins"></div>
+    <div id="labels" aria-label="Landmark pins"></div>
 
-    <header class="panel" id="hud-panel">
-      <div class="panel-head">
-        <div class="masthead">
-          <h1>Freiburg</h1>
-          <p class="subtitle">48°00′N 07°51′E · BREISGAU</p>
-        </div>
-        <button id="share-btn" class="icon-btn" type="button" title="Copy shareable camera link" aria-label="Copy shareable link">
-          Link
-        </button>
-      </div>
+    <!-- Bare editorial sky-floating title -->
+    <header class="masthead-float">
+      <h1>Freiburg</h1>
+      <p class="subtitle">48°00′N 07°51′E · IM BREISGAU</p>
+    </header>
 
+    <!-- Floating top-right view controls -->
+    <div class="top-pills">
       <div id="day-night" class="segmented" role="group" aria-label="Day or night lighting">
         <button type="button" value="day" aria-pressed="true">☀ Day</button>
         <button type="button" value="night" aria-pressed="false">☾ Night</button>
       </div>
-
-      <div id="drag-mode" class="segmented segmented--subtle" role="group" aria-label="Free-roam mouse drag mode">
-        <button type="button" value="pan" aria-pressed="true">Pan Map</button>
-        <button type="button" value="orbit" aria-pressed="false">Orbit 3D</button>
+      <div id="drag-mode" class="segmented" role="group" aria-label="Mouse drag mode">
+        <button type="button" value="pan" aria-pressed="true">Pan</button>
+        <button type="button" value="orbit" aria-pressed="false">Orbit</button>
       </div>
-      <p class="nav-hint">Drag to roam · Right-drag / Shift: tilt · Scroll: zoom out · WASD: fly</p>
+      <button id="share-btn" class="icon-btn" type="button" title="Copy shareable camera link" aria-label="Copy shareable link">
+        Link
+      </button>
+    </div>
 
-      <div id="place-cats" class="cat-tabs" role="tablist" aria-label="Place categories">
-        <button type="button" role="tab" value="all" aria-selected="true">All</button>
-        <button type="button" role="tab" value="landmarks" aria-selected="false">Landmarks</button>
-        <button type="button" role="tab" value="campus" aria-selected="false">Uni &amp; Dorms</button>
-        <button type="button" role="tab" value="mensa" aria-selected="false">Mensas</button>
+    <!-- Fluid bottom-center floating studio dock -->
+    <section class="dock" id="hud-panel" aria-label="City navigation dock">
+      <div class="dock-bar">
+        <div id="place-cats" class="cat-tabs" role="tablist" aria-label="Place categories">
+          <button type="button" role="tab" value="all" aria-selected="true">All</button>
+          <button type="button" role="tab" value="landmarks" aria-selected="false">Landmarks</button>
+          <button type="button" role="tab" value="campus" aria-selected="false">Uni &amp; Dorms</button>
+          <button type="button" role="tab" value="mensa" aria-selected="false">Mensas</button>
+        </div>
+
+        <div class="dock-actions">
+          <button id="tour" class="tour-btn" type="button">▶ Tour</button>
+          <label class="life">
+            <input id="life-toggle" type="checkbox" checked />
+            <span>Trams &amp; life</span>
+          </label>
+          <label class="life">
+            <input id="baechle-toggle" type="checkbox" />
+            <span>Bächle</span>
+          </label>
+          <button id="dock-toggle" class="icon-btn icon-btn--quiet" type="button" aria-expanded="true" title="Collapse or expand dock">
+            ▾
+          </button>
+        </div>
       </div>
 
       <nav id="places" aria-label="City landmarks, campuses and Mensas"></nav>
+      <p class="nav-hint">Drag to roam · Right-drag or Shift: tilt · Scroll: zoom · WASD: fly · Drag story card header to move it</p>
+    </section>
 
-      <button id="tour" class="tour-btn" type="button">▶ Guided tour</button>
-
-      <div class="toggles">
-        <label class="life">
-          <input id="life-toggle" type="checkbox" checked />
-          <span>Trams, cyclists &amp; people</span>
-        </label>
-        <label class="life">
-          <input id="baechle-toggle" type="checkbox" />
-          <span>Highlight Bächle</span>
-        </label>
-        <label class="life life--mensa">
-          <input id="mensa-toggle" type="checkbox" checked />
-          <span>Highlight SWFR Mensas</span>
-        </label>
-      </div>
-    </header>
-
+    <!-- Draggable translucent story specimen card -->
     <aside id="card" class="card" aria-live="polite" hidden>
-      <button id="card-close" type="button" aria-label="Close card">✕</button>
-      <p id="card-kicker"></p>
+      <div id="card-drag" class="card-drag" title="Drag anywhere to move card">
+        <p id="card-kicker"></p>
+        <div class="card-head-actions">
+          <span class="drag-grip" aria-hidden="true">⋮⋮</span>
+          <button id="card-close" type="button" aria-label="Close card">✕</button>
+        </div>
+      </div>
       <h2 id="card-title"></h2>
       <p id="card-text"></p>
       <dl id="card-facts"></dl>
@@ -81,19 +89,19 @@
         <div class="track"><div id="tour-bar"></div></div>
         <div class="tour-nav">
           <button id="tour-prev" type="button">‹ Back</button>
-          <span id="tour-progress">1 / 19</span>
+          <span id="tour-progress">1 / 20</span>
           <button id="tour-next" type="button">Next ›</button>
         </div>
       </div>
     </aside>
 
     <footer>
-      3D Buildings &amp; Water/Transit Data: ©
+      3D Buildings &amp; Transit: ©
       <a href="https://www.freiburg.de" target="_blank" rel="noopener">City of Freiburg</a>
       (<a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>)
-      · Map Data: ©
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>
-      · Campus &amp; Mensa Info: SWFR · Elevation: Mapzen/AWS Terrarium
+      · Map: ©
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+      · Elevation: Mapzen/AWS Terrarium
     </footer>
 
     <div id="loading">

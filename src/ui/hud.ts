@@ -7,7 +7,6 @@ export interface InitialHashState {
   mode: TimeMode;
   dragMode: DragMode;
   baechleGlow: boolean;
-  mensaHighlight: boolean;
   eye: [number, number, number] | null;
   target: [number, number, number] | null;
   stopId: string | null;
@@ -20,7 +19,6 @@ export interface HudCallbacks {
   onDragModeChange(mode: DragMode): void;
   onLifeToggle(visible: boolean): void;
   onBaechleToggle(active: boolean): void;
-  onMensaToggle(active: boolean): void;
 }
 
 export interface HudController {
@@ -31,7 +29,6 @@ export interface HudController {
   setMode(mode: TimeMode, syncHash?: boolean): void;
   setDragMode(mode: DragMode, syncHash?: boolean): void;
   setBaechle(active: boolean, syncHash?: boolean): void;
-  setMensaHighlight(active: boolean, syncHash?: boolean): void;
   setStatus(message: string): void;
   hideLoading(): void;
   updateLabels(camera: THREE.PerspectiveCamera): void;
@@ -81,20 +78,23 @@ export function createHud(
   callbacks: HudCallbacks,
 ): HudController {
   const labelsLayer = el<HTMLElement>('labels');
+  const hudPanel = el<HTMLElement>('hud-panel');
+  const dockToggle = el<HTMLButtonElement>('dock-toggle');
   const placeCatsGroup = el<HTMLElement>('place-cats');
   const placesNav = el<HTMLElement>('places');
   const tourBtn = el<HTMLButtonElement>('tour');
   const lifeToggle = el<HTMLInputElement>('life-toggle');
   const baechleToggle = el<HTMLInputElement>('baechle-toggle');
-  const mensaToggle = el<HTMLInputElement>('mensa-toggle');
   const dayNightGroup = el<HTMLElement>('day-night');
   const dragModeGroup = el<HTMLElement>('drag-mode');
   const shareBtn = el<HTMLButtonElement>('share-btn');
   const loadingOverlay = el<HTMLElement>('loading');
   const statusEl = el<HTMLElement>('status');
+  const cardEl = el<HTMLElement>('card');
+  const cardDrag = el<HTMLElement>('card-drag');
 
   const guideDom: TourGuideElements = {
-    card: el<HTMLElement>('card'),
+    card: cardEl,
     cardClose: el<HTMLButtonElement>('card-close'),
     cardKicker: el<HTMLElement>('card-kicker'),
     cardTitle: el<HTMLElement>('card-title'),
@@ -127,9 +127,6 @@ export function createHud(
   const rawBaechle = hashParams.get('b');
   const initialBaechle = rawBaechle === '1' || rawBaechle === 'true';
 
-  const rawMensa = hashParams.get('m');
-  const initialMensa = rawMensa === '0' || rawMensa === 'false' ? false : true;
-
   const eyeTuple = parseTuple3(hashParams.get('eye'));
   const targetTuple = parseTuple3(hashParams.get('at'));
 
@@ -141,7 +138,6 @@ export function createHud(
   let currentDragMode: DragMode = initialDragMode;
   let currentCategory: PlaceCategory = 'all';
   let currentBaechle = initialBaechle;
-  let currentMensa = initialMensa;
   let currentActiveStop: string | null = validStopId;
   let hashSyncTimer: number | null = null;
   let copyTimer: number | null = null;
@@ -155,7 +151,7 @@ export function createHud(
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = stop.isMensa ? 'place-btn place-btn--mensa' : 'place-btn';
+    btn.className = 'place-btn';
     btn.dataset.stopId = stop.id;
     btn.dataset.category = stop.category;
     btn.textContent = stop.label;
@@ -169,7 +165,7 @@ export function createHud(
     if (stop.tag) {
       const pinBtn = document.createElement('button');
       pinBtn.type = 'button';
-      pinBtn.className = stop.isMensa ? 'pin pin--mensa' : 'pin';
+      pinBtn.className = 'pin';
       pinBtn.textContent = stop.pinLabel ?? stop.label;
       pinBtn.addEventListener('click', () => {
         callbacks.onSelectStop(stop.id);
@@ -179,7 +175,7 @@ export function createHud(
         stop,
         worldPos: new THREE.Vector3(stop.tag[0], stop.tag[1], stop.tag[2]),
         button: pinBtn,
-        priority: stop.isMensa ? 2 : stop.id === 'minster' || stop.id === 'hauptbahnhof' ? 3 : 1,
+        priority: stop.id === 'minster' || stop.id === 'hauptbahnhof' ? 3 : 1,
       });
     }
   }
@@ -191,7 +187,6 @@ export function createHud(
       params.set('drag', currentDragMode);
     }
     if (currentBaechle) params.set('b', '1');
-    if (!currentMensa) params.set('m', '0');
     if (currentActiveStop && currentActiveStop !== 'overview') {
       params.set('stop', currentActiveStop);
     }
@@ -238,9 +233,68 @@ export function createHud(
       const show = cat === 'all' || stop?.category === cat;
       btn.classList.toggle('is-hidden', !show);
     }
+    if (hudPanel.classList.contains('is-collapsed')) {
+      hudPanel.classList.remove('is-collapsed');
+      dockToggle.setAttribute('aria-expanded', 'true');
+      dockToggle.textContent = '▾';
+    }
   };
 
-  // Event listeners
+  // Draggable Story Card (#card) so user can place it anywhere on screen
+  let draggingCard = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let cardStartLeft = 0;
+  let cardStartTop = 0;
+
+  const onCardPointerDown = (event: PointerEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button')) return;
+    const rect = cardEl.getBoundingClientRect();
+    draggingCard = true;
+    dragStartX = event.clientX;
+    dragStartY = event.clientY;
+    cardStartLeft = rect.left;
+    cardStartTop = rect.top;
+    cardEl.style.left = `${rect.left}px`;
+    cardEl.style.top = `${rect.top}px`;
+    cardEl.style.right = 'auto';
+    cardDrag.setPointerCapture(event.pointerId);
+  };
+
+  const onCardPointerMove = (event: PointerEvent): void => {
+    if (!draggingCard) return;
+    const dx = event.clientX - dragStartX;
+    const dy = event.clientY - dragStartY;
+    const maxLeft = Math.max(8, window.innerWidth - cardEl.offsetWidth - 8);
+    const maxTop = Math.max(8, window.innerHeight - cardEl.offsetHeight - 8);
+    const nextLeft = Math.max(8, Math.min(maxLeft, cardStartLeft + dx));
+    const nextTop = Math.max(8, Math.min(maxTop, cardStartTop + dy));
+    cardEl.style.left = `${nextLeft}px`;
+    cardEl.style.top = `${nextTop}px`;
+  };
+
+  const onCardPointerUp = (event: PointerEvent): void => {
+    if (!draggingCard) return;
+    draggingCard = false;
+    if (cardDrag.hasPointerCapture(event.pointerId)) {
+      cardDrag.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  cardDrag.addEventListener('pointerdown', onCardPointerDown);
+  cardDrag.addEventListener('pointermove', onCardPointerMove);
+  cardDrag.addEventListener('pointerup', onCardPointerUp);
+  cardDrag.addEventListener('pointercancel', onCardPointerUp);
+
+  // Dock collapse / expand toggle
+  const onDockToggle = (): void => {
+    const collapsed = hudPanel.classList.toggle('is-collapsed');
+    dockToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    dockToggle.textContent = collapsed ? '▴' : '▾';
+  };
+  dockToggle.addEventListener('click', onDockToggle);
+
   const onDayNightClick = (event: Event): void => {
     const target = event.target as HTMLElement | null;
     const btn = target?.closest<HTMLButtonElement>('button[value]');
@@ -289,13 +343,6 @@ export function createHud(
   };
   baechleToggle.addEventListener('change', onBaechleChange);
 
-  const onMensaChange = (): void => {
-    currentMensa = mensaToggle.checked;
-    callbacks.onMensaToggle(currentMensa);
-    scheduleHashSync();
-  };
-  mensaToggle.addEventListener('change', onMensaChange);
-
   const onShareClick = async (): Promise<void> => {
     const fullHash = buildShareHash(true);
     window.history.replaceState(null, '', fullHash);
@@ -311,7 +358,7 @@ export function createHud(
     }
 
     if (copyTimer !== null) window.clearTimeout(copyTimer);
-    shareBtn.textContent = copied ? 'Copied' : 'URL Ready';
+    shareBtn.textContent = copied ? 'Copied' : 'Ready';
     shareBtn.classList.add('is-copied');
     copyTimer = window.setTimeout(() => {
       shareBtn.textContent = 'Link';
@@ -329,7 +376,6 @@ export function createHud(
   applyCategoryFilter(currentCategory);
   baechleToggle.checked = initialBaechle;
   sharedUniforms.baechleGlow.value = initialBaechle ? 1 : 0;
-  mensaToggle.checked = initialMensa;
 
   const projVec = new THREE.Vector3();
   const placedBoxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
@@ -343,7 +389,6 @@ export function createHud(
         mode: initialMode,
         dragMode: initialDragMode,
         baechleGlow: initialBaechle,
-        mensaHighlight: initialMensa,
         eye: eyeTuple,
         target: targetTuple,
         stopId: validStopId,
@@ -371,7 +416,7 @@ export function createHud(
     setTourPlaying(playing) {
       tourBtn.classList.toggle('is-playing', playing);
       tourBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
-      tourBtn.textContent = playing ? '❚❚ Pause tour' : '▶ Guided tour';
+      tourBtn.textContent = playing ? '❚❚ Pause' : '▶ Tour';
     },
 
     setMode(mode, sync = false) {
@@ -393,12 +438,6 @@ export function createHud(
       if (sync) syncHash(false);
     },
 
-    setMensaHighlight(active, sync = false) {
-      currentMensa = active;
-      mensaToggle.checked = active;
-      if (sync) syncHash(false);
-    },
-
     setStatus(message) {
       statusEl.textContent = message;
     },
@@ -412,7 +451,7 @@ export function createHud(
       const vh = window.innerHeight;
       if (vw === 0 || vh === 0) return;
 
-      const camKey = `${vw}x${vh}|${currentCategory}|${currentActiveStop ?? ''}|${currentMensa ? 1 : 0}|${camera.position.x.toFixed(1)},${camera.position.y.toFixed(1)},${camera.position.z.toFixed(1)}|${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)}`;
+      const camKey = `${vw}x${vh}|${currentCategory}|${currentActiveStop ?? ''}|${camera.position.x.toFixed(1)},${camera.position.y.toFixed(1)},${camera.position.z.toFixed(1)}|${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)}`;
       if (camKey === lastLabelKey) return;
       lastLabelKey = camKey;
 
@@ -427,12 +466,8 @@ export function createHud(
       for (let i = 0; i < pins.length; i++) {
         const pin = pins[i];
         const isActive = pin.stop.id === currentActiveStop;
-        const isMensaHighlighted = Boolean(pin.stop.isMensa) && currentMensa;
         const isCatHidden =
-          currentCategory !== 'all' &&
-          pin.stop.category !== currentCategory &&
-          !isActive &&
-          !isMensaHighlighted;
+          currentCategory !== 'all' && pin.stop.category !== currentCategory && !isActive;
 
         if (isCatHidden) {
           pin.button.classList.add('is-hidden');
@@ -440,7 +475,7 @@ export function createHud(
         }
 
         const dist = camera.position.distanceTo(pin.worldPos);
-        const maxVisDist = isMensaHighlighted || isActive ? 13500 : pin.stop.category === 'campus' ? 8500 : 6200;
+        const maxVisDist = isActive ? 13500 : pin.stop.category === 'campus' ? 8500 : 6200;
 
         projVec.copy(pin.worldPos).project(camera);
         const behind = projVec.z > 1 || projVec.z < -1;
@@ -453,8 +488,7 @@ export function createHud(
           continue;
         }
 
-        // Priority score: active stop first, then Mensa highlights, then landmarks/proximity
-        const score = (isActive ? 1e6 : 0) + (isMensaHighlighted ? 2e4 : 0) + pin.priority * 1000 - dist * 0.1;
+        const score = (isActive ? 1e6 : 0) + pin.priority * 1000 - dist * 0.1;
         candidates.push({ pin, sx, sy, dist, score });
       }
 
@@ -463,7 +497,7 @@ export function createHud(
 
       for (let i = 0; i < candidates.length; i++) {
         const c = candidates[i];
-        const halfW = c.pin.stop.isMensa ? 78 : 58;
+        const halfW = 62;
         const halfH = 15;
         const x0 = c.sx - halfW;
         const x1 = c.sx + halfW;
@@ -471,8 +505,7 @@ export function createHud(
         const y1 = c.sy + halfH;
 
         let overlaps = false;
-        const forceKeep = c.pin.stop.id === currentActiveStop || Boolean(c.pin.stop.isMensa && currentMensa && c.dist > 1400);
-        if (!forceKeep) {
+        if (c.pin.stop.id !== currentActiveStop) {
           for (let j = 0; j < placedBoxes.length; j++) {
             const b = placedBoxes[j];
             if (x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0) {
@@ -495,13 +528,17 @@ export function createHud(
     },
 
     dispose() {
+      cardDrag.removeEventListener('pointerdown', onCardPointerDown);
+      cardDrag.removeEventListener('pointermove', onCardPointerMove);
+      cardDrag.removeEventListener('pointerup', onCardPointerUp);
+      cardDrag.removeEventListener('pointercancel', onCardPointerUp);
+      dockToggle.removeEventListener('click', onDockToggle);
       dayNightGroup.removeEventListener('click', onDayNightClick);
       dragModeGroup.removeEventListener('click', onDragModeClick);
       placeCatsGroup.removeEventListener('click', onPlaceCatClick);
       tourBtn.removeEventListener('click', onTourClick);
       lifeToggle.removeEventListener('change', onLifeChange);
       baechleToggle.removeEventListener('change', onBaechleChange);
-      mensaToggle.removeEventListener('change', onMensaChange);
       if (hashSyncTimer !== null) window.clearTimeout(hashSyncTimer);
       if (copyTimer !== null) window.clearTimeout(copyTimer);
     },

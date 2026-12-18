@@ -5,7 +5,7 @@ import { createBuildingManager } from './core/buildings';
 import { createCameraController } from './core/camera';
 import { loadBuildingChunk, loadCity, loadManifest, loadTerrain } from './core/loader';
 import { buildTerrainScene, createTerrainSampler } from './core/terrain';
-import { buildLandmarks, buildMensaHighlights } from './landmarks/landmarks';
+import { buildLandmarks } from './landmarks/landmarks';
 import { plantTrees } from './simulation/details';
 import { createTraffic } from './simulation/traffic';
 import { createTourGuide } from './tour/guide';
@@ -73,7 +73,6 @@ async function boot(): Promise<void> {
   buildTerrainScene(scene, renderer, grid, city, heightAt, lite);
 
   const landmarks = buildLandmarks(scene, heightAt);
-  const mensaHighlights = buildMensaHighlights(scene, heightAt);
   plantTrees(scene, city.trees, heightAt, lite);
   const traffic = createTraffic(scene, city, heightAt, lite);
   const buildings = createBuildingManager(scene, lite);
@@ -102,9 +101,6 @@ async function boot(): Promise<void> {
     onBaechleToggle() {
       // Shared uniform baechleGlow updated directly in HUD
     },
-    onMensaToggle(active) {
-      mensaHighlights.setVisible(active);
-    },
   });
 
   guide = createTourGuide({
@@ -123,8 +119,6 @@ async function boot(): Promise<void> {
   atmosphere.setMode(initial.mode, true);
   cameraCtrl.setDragMode(initial.dragMode);
   hud.setBaechle(initial.baechleGlow);
-  hud.setMensaHighlight(initial.mensaHighlight);
-  mensaHighlights.setVisible(initial.mensaHighlight);
   traffic.setNight(uniforms.night.value);
 
   let focusX = 0;
@@ -164,7 +158,6 @@ async function boot(): Promise<void> {
   atmosphere.update(0, camera, camera.position.distanceTo(targetVec));
   landmarks.update(uniforms.night.value);
   traffic.setNight(uniforms.night.value);
-  mensaHighlights.update(uniforms.time.value);
   hud.updateLabels(camera);
   renderer.render(scene, camera);
   hud.hideLoading();
@@ -254,7 +247,6 @@ async function boot(): Promise<void> {
     const night = uniforms.night.value;
     landmarks.update(night);
     traffic.setNight(night);
-    mensaHighlights.update(uniforms.time.value);
 
     hud.updateLabels(camera);
     renderer.render(scene, camera);
