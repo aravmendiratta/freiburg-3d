@@ -18,6 +18,7 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
   const hColombi = heightAt(-452.5, -205.6);
   const hTheater = heightAt(-542.8, 76.8);
   const hUni = heightAt(-539.6, 179.7);
+  const hFlugplatz = heightAt(-1325.0, -2740.0);
   const hTechFak = heightAt(-1280.4, -1862.7);
   const hStuSie = heightAt(-2475.9, -1359.1);
   const hVauban = heightAt(-1911.3, 2223.5);
@@ -228,6 +229,24 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       target: [-539.6, hUni + 18, 179.7],
       tag: [-539.6, hUni + 46, 179.7],
       landmarkId: 6,
+    },
+    {
+      id: 'flugplatz',
+      label: 'Airport',
+      pinLabel: 'Flugplatz Freiburg (Airport)',
+      category: 'landmarks',
+      kicker: 'Airfield · Runway 16/34 (EDTF)',
+      title: 'Flugplatz Freiburg',
+      text:
+        'Historic regional airfield in northwest Freiburg beside Messe and the Faculty of Engineering, serving general aviation, business flights, and Black Forest aerial sightseeing.',
+      facts: [
+        ['ICAO Code', 'EDTF'],
+        ['Runway', '16/34 (1,400 m)'],
+        ['Neighbor', 'Technical Faculty & Messe'],
+      ],
+      eye: [-1105, heightAt(-1105, -2620) + 115, -2620],
+      target: [-1365, hFlugplatz + 8, -2735],
+      tag: [-1315, hFlugplatz + 28, -2760],
     },
     {
       id: 'techfak',

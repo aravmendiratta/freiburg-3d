@@ -614,8 +614,8 @@ export function createTraffic(
   });
 
   const placedTrams: PlacedTram[] = [];
-  const maxTrams = lite ? 36 : 68;
-  const minTramGapSq = 68 * 68;
+  const maxTrams = lite ? 55 : 110;
+  const minTramGapSq = 50 * 50;
   const trainLen = (TRAM_SEG_COUNT - 1) * TRAM_SEG_SPACING;
 
   const isClearForTram = (x: number, z: number): boolean => {
@@ -721,8 +721,8 @@ export function createTraffic(
     .filter((item) => item.poly.totalLen >= 45)
     .sort((a, b) => b.poly.totalLen - a.poly.totalLen);
 
-  const tramInterval = lite ? 420 : 340;
-  const maxPasses = 5;
+  const tramInterval = lite ? 240 : 185;
+  const maxPasses = 9;
 
   for (let pass = 0; pass < maxPasses && placedTrams.length < maxTrams; pass++) {
     for (let li = 0; li < tramLines.length && placedTrams.length < maxTrams; li++) {
@@ -888,7 +888,7 @@ export function createTraffic(
   // =========================================================================
   // 2. STATIC FREIBURG CYCLISTS
   // =========================================================================
-  const cycleCount = cycleGraph.edges.length > 0 ? (lite ? 110 : 240) : 0;
+  const cycleCount = cycleGraph.edges.length > 0 ? (lite ? 60 : 140) : 0;
   if (cycleCount > 0) {
     const cycFrameMesh = setupInstanced(
       root,
@@ -975,7 +975,7 @@ export function createTraffic(
   // =========================================================================
   // 3. STATIC CARS ON MAJOR STREETS (NON-OVERLAPPING)
   // =========================================================================
-  const maxCars = roadGraph.edges.length > 0 ? (lite ? 140 : 280) : 0;
+  const maxCars = roadGraph.edges.length > 0 ? (lite ? 70 : 160) : 0;
   if (maxCars > 0) {
     const wideRoadIndices: number[] = [];
     for (let i = 0; i < roadGraph.edges.length; i++) {
@@ -1091,7 +1091,7 @@ export function createTraffic(
   // =========================================================================
   // 4. STATIC PEDESTRIANS (ALTSTADT, HBF, UNI & MENSA PLAZAS)
   // =========================================================================
-  const pedCount = walkGraph.edges.length > 0 ? (lite ? 520 : 1400) : 0;
+  const pedCount = walkGraph.edges.length > 0 ? (lite ? 200 : 480) : 0;
   if (pedCount > 0) {
     const coatGeom = new THREE.CapsuleGeometry(0.18, 0.44, 3, 6);
     coatGeom.scale(1.15, 1.0, 0.78);
@@ -1188,6 +1188,275 @@ export function createTraffic(
     pedShadowMesh.instanceMatrix.needsUpdate = true;
     if (pedCoatMesh.instanceColor) pedCoatMesh.instanceColor.needsUpdate = true;
     if (pedHeadMesh.instanceColor) pedHeadMesh.instanceColor.needsUpdate = true;
+  }
+
+  // =========================================================================
+  // 5. STATIC ICE / DB TRAINS AT FREIBURG HAUPTBAHNHOF
+  // =========================================================================
+  const railGraph = buildGraph(city.lines, heightAt, {
+    match: (l) => l.k === 'rail',
+    snapDist: 2.0,
+    respectOneway: false,
+  });
+
+  if (railGraph.edges.length > 0) {
+    const TRAIN_CARS = 5;
+    const CAR_SPACING = 15.2;
+    const hbfSeedEdges: number[] = [];
+    for (let i = 0; i < railGraph.edges.length; i++) {
+      const e = railGraph.edges[i];
+      const mx = e.ax + e.dx * e.len * 0.5;
+      const mz = e.az + e.dz * e.len * 0.5;
+      // Hauptbahnhof platform corridor (north-south oriented tracks)
+      if (mx >= -845 && mx <= -680 && mz >= -430 && mz <= -40 && Math.abs(e.dz) > 0.72) {
+        hbfSeedEdges.push(i);
+      }
+    }
+
+    const placedTrains: PolySample[][] = [];
+    const trainLeadPositions: [number, number][] = [];
+    const minTrainTrackSepSq = 11 * 11;
+
+    for (let si = 0; si < hbfSeedEdges.length && placedTrains.length < 6; si++) {
+      const first = railGraph.edges[hbfSeedEdges[si]];
+      // Avoid placing two trains on the exact same platform track
+      let nearOther = false;
+      for (let ti = 0; ti < trainLeadPositions.length; ti++) {
+        const dx = first.ax - trainLeadPositions[ti][0];
+        const dz = first.az - trainLeadPositions[ti][1];
+        if (dx * dx + dz * dz < minTrainTrackSepSq * 3.5) {
+          // Check lateral distance perpendicular to rail direction
+          const lat = Math.abs(-dx * first.dz + dz * first.dx);
+          if (lat < 9.5 && Math.hypot(dx, dz) < 110) {
+            nearOther = true;
+            break;
+          }
+        }
+      }
+      if (nearOther) continue;
+
+      const pts: [number, number][] = [[first.ax, first.az], [first.bx, first.bz]];
+      const yArr: number[] = [first.ay, first.by];
+      const cumArr: number[] = [0, first.len];
+      let totalLen = first.len;
+      let curIdx = hbfSeedEdges[si];
+      let steps = 0;
+      const targetLen = (TRAIN_CARS - 1) * CAR_SPACING + 12;
+
+      while (totalLen < targetLen && steps < 20) {
+        steps++;
+        const cur = railGraph.edges[curIdx];
+        const outs = railGraph.nodes[cur.to].out;
+        let nextIdx = -1;
+        let bestDot = 0.75;
+        for (let oi = 0; oi < outs.length; oi++) {
+          const candIdx = outs[oi];
+          const cand = railGraph.edges[candIdx];
+          const dot = cur.dx * cand.dx + cur.dz * cand.dz;
+          if (dot > bestDot) {
+            bestDot = dot;
+            nextIdx = candIdx;
+          }
+        }
+        if (nextIdx < 0) break;
+        const nxt = railGraph.edges[nextIdx];
+        totalLen += nxt.len;
+        pts.push([nxt.bx, nxt.bz]);
+        yArr.push(nxt.by);
+        cumArr.push(totalLen);
+        curIdx = nextIdx;
+      }
+      if (totalLen < (TRAIN_CARS - 1) * CAR_SPACING + 4) continue;
+
+      const cumLen = Float32Array.from(cumArr);
+      const yPts = Float32Array.from(yArr);
+      const cars: PolySample[] = [];
+      for (let c = 0; c < TRAIN_CARS; c++) {
+        cars.push(sampleAlongPoly(cumLen, pts, yPts, totalLen - 2 - c * CAR_SPACING, true));
+      }
+      placedTrains.push(cars);
+      trainLeadPositions.push([cars[0].x, cars[0].z]);
+    }
+
+    if (placedTrains.length > 0) {
+      const totalCars = placedTrains.length * TRAIN_CARS;
+      const carShell = new THREE.BoxGeometry(2.9, 3.25, 14.3);
+      carShell.translate(0, 2.05, 0);
+      const bogie = new THREE.BoxGeometry(2.4, 0.55, 13.4);
+      bogie.translate(0, 0.35, 0);
+      const carGeom = mergeParts([normalizeGeom(carShell), normalizeGeom(bogie)]);
+
+      const stripeL = new THREE.BoxGeometry(0.06, 0.34, 14.1);
+      stripeL.translate(-1.46, 1.45, 0);
+      const stripeR = new THREE.BoxGeometry(0.06, 0.34, 14.1);
+      stripeR.translate(1.46, 1.45, 0);
+      const stripeGeom = mergeParts([normalizeGeom(stripeL), normalizeGeom(stripeR)]);
+
+      const winL = new THREE.BoxGeometry(0.05, 0.72, 12.6);
+      winL.translate(-1.46, 2.38, 0);
+      const winR = new THREE.BoxGeometry(0.05, 0.72, 12.6);
+      winR.translate(1.46, 2.38, 0);
+      const trainWinGeom = mergeParts([normalizeGeom(winL), normalizeGeom(winR)]);
+
+      const noseGeom = new THREE.CylinderGeometry(0.45, 1.42, 3.2, 8);
+      noseGeom.rotateX(Math.PI * 0.5);
+      noseGeom.scale(1.0, 0.85, 1.0);
+      noseGeom.translate(0, 1.55, 8.2);
+
+      const trainBodyMesh = setupInstanced(
+        root,
+        carGeom,
+        new THREE.MeshStandardMaterial({ color: '#f3f4f6', roughness: 0.34, metalness: 0.18 }),
+        totalCars,
+      );
+      const trainStripeMesh = setupInstanced(
+        root,
+        stripeGeom,
+        new THREE.MeshStandardMaterial({ color: '#c41e27', roughness: 0.42 }),
+        totalCars,
+      );
+      const trainWinMesh = setupInstanced(root, trainWinGeom, tramWinMat, totalCars);
+      const trainNoseMesh = setupInstanced(
+        root,
+        noseGeom,
+        new THREE.MeshStandardMaterial({ color: '#f3f4f6', roughness: 0.32, metalness: 0.2 }),
+        placedTrains.length * 2,
+      );
+      const trainShadowMesh = setupInstanced(root, shadowGeom, shadowMat, totalCars);
+
+      let noseIdx = 0;
+      for (let ti = 0; ti < placedTrains.length; ti++) {
+        const cars = placedTrains[ti];
+        for (let ci = 0; ci < cars.length; ci++) {
+          const seg = cars[ci];
+          const yaw = Math.atan2(seg.dx, seg.dz);
+          const instIdx = ti * TRAIN_CARS + ci;
+
+          _pos.set(seg.x, seg.y, seg.z);
+          _euler.set(seg.pitch, yaw, 0, 'YXZ');
+          _quat.setFromEuler(_euler);
+          _scale.set(1, 1, 1);
+          _mat4.compose(_pos, _quat, _scale);
+
+          trainBodyMesh.setMatrixAt(instIdx, _mat4);
+          trainStripeMesh.setMatrixAt(instIdx, _mat4);
+          trainWinMesh.setMatrixAt(instIdx, _mat4);
+
+          if (ci === 0) {
+            trainNoseMesh.setMatrixAt(noseIdx++, _mat4);
+          }
+          if (ci === cars.length - 1) {
+            _euler.set(-seg.pitch, yaw + Math.PI, 0, 'YXZ');
+            _quat.setFromEuler(_euler);
+            _mat4.compose(_pos, _quat, _scale);
+            trainNoseMesh.setMatrixAt(noseIdx++, _mat4);
+          }
+
+          _pos.set(seg.x, seg.y + 0.08, seg.z);
+          _euler.set(0, yaw, 0);
+          _quat.setFromEuler(_euler);
+          _scale.set(3.4, 1, 15.2);
+          _mat4.compose(_pos, _quat, _scale);
+          trainShadowMesh.setMatrixAt(instIdx, _mat4);
+        }
+      }
+      trainBodyMesh.instanceMatrix.needsUpdate = true;
+      trainStripeMesh.instanceMatrix.needsUpdate = true;
+      trainWinMesh.instanceMatrix.needsUpdate = true;
+      trainNoseMesh.instanceMatrix.needsUpdate = true;
+      trainShadowMesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // =========================================================================
+  // 6. STATIC AIRCRAFT AT FLUGPLATZ FREIBURG (EDTF)
+  // =========================================================================
+  {
+    interface PlaneSpec {
+      x: number;
+      z: number;
+      yaw: number;
+      scale: number;
+      stripeColor: string;
+    }
+    const planes: PlaneSpec[] = [
+      // Apron parked row along Flugplatz terminal / hangars
+      { x: -1268, z: -2845, yaw: -1.22, scale: 1.0, stripeColor: '#1d5da8' },
+      { x: -1282, z: -2790, yaw: -1.22, scale: 1.15, stripeColor: '#c42b2b' },
+      { x: -1296, z: -2735, yaw: -1.22, scale: 0.95, stripeColor: '#207a4c' },
+      { x: -1310, z: -2680, yaw: -1.22, scale: 1.2, stripeColor: '#d4821c' },
+      // Runway 16/34 lined-up & taxiing regional aircraft
+      { x: -1425, z: -2540, yaw: -0.34, scale: 1.45, stripeColor: '#1d5da8' },
+      { x: -1498, z: -2820, yaw: -0.34, scale: 1.35, stripeColor: '#c42b2b' },
+    ];
+
+    const fuselage = new THREE.CylinderGeometry(0.75, 0.55, 11.2, 10);
+    fuselage.rotateX(Math.PI * 0.5);
+    fuselage.translate(0, 1.85, 0);
+    const noseCone = new THREE.ConeGeometry(0.75, 2.2, 10);
+    noseCone.rotateX(Math.PI * 0.5);
+    noseCone.translate(0, 1.85, 6.7);
+    const mainWing = new THREE.BoxGeometry(14.8, 0.24, 2.1);
+    mainWing.translate(0, 1.75, 0.6);
+    const tailWing = new THREE.BoxGeometry(4.8, 0.16, 1.1);
+    tailWing.translate(0, 2.0, -4.9);
+    const tailFin = new THREE.BoxGeometry(0.18, 2.2, 1.6);
+    tailFin.rotateX(-0.28);
+    tailFin.translate(0, 2.95, -4.8);
+    const planeBodyGeom = mergeParts([
+      normalizeGeom(fuselage),
+      normalizeGeom(noseCone),
+      normalizeGeom(mainWing),
+      normalizeGeom(tailWing),
+      normalizeGeom(tailFin),
+    ]);
+
+    const cockpitGeom = new THREE.BoxGeometry(1.1, 0.62, 1.65);
+    cockpitGeom.translate(0, 2.38, 4.1);
+
+    const stripeGeom = new THREE.BoxGeometry(1.56, 0.26, 8.6);
+    stripeGeom.translate(0, 1.9, -0.4);
+
+    const planeBodyMesh = setupInstanced(
+      root,
+      planeBodyGeom,
+      new THREE.MeshStandardMaterial({ color: '#f5f6f8', roughness: 0.32, metalness: 0.22 }),
+      planes.length,
+    );
+    const planeCockpitMesh = setupInstanced(root, cockpitGeom, tramWinMat, planes.length);
+    const planeStripeMesh = setupInstanced(
+      root,
+      stripeGeom,
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 }),
+      planes.length,
+    );
+    const planeShadowMesh = setupInstanced(root, shadowGeom, shadowMat, planes.length);
+
+    for (let i = 0; i < planes.length; i++) {
+      const p = planes[i];
+      const y = heightAt(p.x, p.z);
+      _pos.set(p.x, y, p.z);
+      _euler.set(0, p.yaw, 0, 'YXZ');
+      _quat.setFromEuler(_euler);
+      _scale.set(p.scale, p.scale, p.scale);
+      _mat4.compose(_pos, _quat, _scale);
+
+      planeBodyMesh.setMatrixAt(i, _mat4);
+      planeCockpitMesh.setMatrixAt(i, _mat4);
+      planeStripeMesh.setMatrixAt(i, _mat4);
+      _color.set(p.stripeColor);
+      planeStripeMesh.setColorAt(i, _color);
+
+      _pos.set(p.x, y + 0.1, p.z);
+      _scale.set(14.5 * p.scale, 1, 13.5 * p.scale);
+      _mat4.compose(_pos, _quat, _scale);
+      planeShadowMesh.setMatrixAt(i, _mat4);
+    }
+    planeBodyMesh.instanceMatrix.needsUpdate = true;
+    planeCockpitMesh.instanceMatrix.needsUpdate = true;
+    planeStripeMesh.instanceMatrix.needsUpdate = true;
+    planeShadowMesh.instanceMatrix.needsUpdate = true;
+    if (planeStripeMesh.instanceColor) planeStripeMesh.instanceColor.needsUpdate = true;
   }
 
   let lastNight = -1;

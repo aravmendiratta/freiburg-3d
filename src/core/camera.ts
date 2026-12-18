@@ -54,16 +54,16 @@ export function createCameraController(
   heightAt: TerrainSampler
 ): CityCameraController {
   const controls = new CameraControls(camera, domElement);
-  controls.smoothTime = 0.08;
-  controls.draggingSmoothTime = 0.06;
+  controls.smoothTime = 0.12;
+  controls.draggingSmoothTime = 0.08;
   controls.restThreshold = 0.02;
   controls.minDistance = 14;
   controls.maxDistance = 14000;
   controls.minPolarAngle = 0.06;
-  controls.maxPolarAngle = Math.PI * 0.485;
+  controls.maxPolarAngle = Math.PI * 0.455;
   controls.dollyToCursor = true;
   controls.dollySpeed = 1.05;
-  controls.truckSpeed = 2.0;
+  controls.truckSpeed = 2.2;
   controls.azimuthRotateSpeed = 0.9;
   controls.polarRotateSpeed = 0.9;
 
@@ -186,16 +186,29 @@ export function createCameraController(
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
 
+  const maxGroundAround = (x: number, z: number, r = 10): number => {
+    return Math.max(
+      heightAt(x, z),
+      heightAt(x + r, z),
+      heightAt(x - r, z),
+      heightAt(x, z + r),
+      heightAt(x, z - r)
+    );
+  };
+
   const clampAboveTerrain = (): void => {
     controls.getTarget(tmpTarget, false);
     controls.getPosition(tmpEye, false);
 
-    const minTargetY = heightAt(tmpTarget.x, tmpTarget.z);
-    const minEyeY = heightAt(tmpEye.x, tmpEye.z) + 8;
+    const minTargetY = heightAt(tmpTarget.x, tmpTarget.z) + 1.5;
+    const midGroundY = heightAt((tmpEye.x + tmpTarget.x) * 0.5, (tmpEye.z + tmpTarget.z) * 0.5) + 6;
+    const minEyeY = Math.max(maxGroundAround(tmpEye.x, tmpEye.z, 10) + 10, midGroundY);
 
     let adjusted = false;
     if (tmpTarget.y < minTargetY) {
+      const lift = minTargetY - tmpTarget.y;
       tmpTarget.y = minTargetY;
+      tmpEye.y += lift;
       adjusted = true;
     }
     if (tmpEye.y < minEyeY) {
@@ -218,18 +231,24 @@ export function createCameraController(
     // Clamp transition destinations as well so damping doesn't keep pulling underground
     controls.getTarget(tmpEndTarget, true);
     controls.getPosition(tmpEndEye, true);
-    const minEndTargetY = heightAt(tmpEndTarget.x, tmpEndTarget.z);
-    const minEndEyeY = heightAt(tmpEndEye.x, tmpEndEye.z) + 8;
+    const minEndTargetY = heightAt(tmpEndTarget.x, tmpEndTarget.z) + 1.5;
+    const minEndEyeY = maxGroundAround(tmpEndEye.x, tmpEndEye.z, 10) + 10;
     if (tmpEndTarget.y < minEndTargetY || tmpEndEye.y < minEndEyeY) {
+      const nextTargetY = Math.max(tmpEndTarget.y, minEndTargetY);
+      const liftEnd = Math.max(0, minEndTargetY - tmpEndTarget.y);
       controls.setLookAt(
         tmpEndEye.x,
-        Math.max(tmpEndEye.y, minEndEyeY),
+        Math.max(tmpEndEye.y + liftEnd, minEndEyeY),
         tmpEndEye.z,
         tmpEndTarget.x,
-        Math.max(tmpEndTarget.y, minEndTargetY),
+        nextTargetY,
         tmpEndTarget.z,
         false
       );
+    }
+
+    if (camera.position.y < minEyeY) {
+      camera.position.y = minEyeY;
     }
   };
 

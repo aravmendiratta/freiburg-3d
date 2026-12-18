@@ -40,13 +40,13 @@ async function boot(): Promise<void> {
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.1 : 1.45));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   document.body.appendChild(renderer.domElement);
 
@@ -54,11 +54,11 @@ async function boot(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(
     46,
     window.innerWidth / window.innerHeight,
-    2,
-    32000
+    4,
+    28000
   );
 
-  const shadowSize = lite ? 2048 : Math.min(4096, renderer.capabilities.maxTextureSize);
+  const shadowSize = lite ? 1024 : 2048;
   const atmosphere = createAtmosphere(scene, renderer, shadowSize);
 
   setStatus('Loading elevation & city map…');

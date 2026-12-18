@@ -333,6 +333,7 @@ export function createHud(
 
   const projVec = new THREE.Vector3();
   const placedBoxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  let lastLabelKey = '';
 
   return {
     guideDom,
@@ -410,6 +411,10 @@ export function createHud(
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       if (vw === 0 || vh === 0) return;
+
+      const camKey = `${vw}x${vh}|${currentCategory}|${currentActiveStop ?? ''}|${currentMensa ? 1 : 0}|${camera.position.x.toFixed(1)},${camera.position.y.toFixed(1)},${camera.position.z.toFixed(1)}|${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)}`;
+      if (camKey === lastLabelKey) return;
+      lastLabelKey = camKey;
 
       const candidates: {
         pin: PinEntry;

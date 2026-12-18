@@ -389,12 +389,12 @@ export function plantTrees(
 
     broadTrunks = new THREE.InstancedMesh(trunkGeom, trunkMat, broadleafCount);
     broadTrunks.castShadow = false;
-    broadTrunks.receiveShadow = true;
+    broadTrunks.receiveShadow = false;
     broadTrunks.frustumCulled = false;
 
     broadCrowns = new THREE.InstancedMesh(crownGeom, crownMat, broadleafCount);
-    broadCrowns.castShadow = true;
-    broadCrowns.receiveShadow = true;
+    broadCrowns.castShadow = false;
+    broadCrowns.receiveShadow = false;
     broadCrowns.frustumCulled = false;
 
     group.add(broadTrunks, broadCrowns);

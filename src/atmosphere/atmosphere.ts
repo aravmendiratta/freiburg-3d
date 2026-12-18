@@ -551,7 +551,7 @@ export function createAtmosphere(
     camera.getWorldDirection(camForward);
     focusPos.copy(camera.position).addScaledVector(camForward, dist);
     if (
-      Math.hypot(focusPos.x - shadowCenter.x, focusPos.z - shadowCenter.z) > 250
+      Math.hypot(focusPos.x - shadowCenter.x, focusPos.z - shadowCenter.z) > 450
     ) {
       shadowCenter.set(
         Math.round(focusPos.x / 64) * 64,
