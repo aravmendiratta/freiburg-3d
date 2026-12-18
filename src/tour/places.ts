@@ -33,10 +33,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       id: 'overview',
       label: 'Overview',
       category: 'landmarks',
-      kicker: 'Black Forest Gate · 278 m',
+      kicker: 'Upper Rhine Basin · 278 m ASL',
       title: 'Freiburg im Breisgau',
       text:
-        'A sunny university city nestled between the Upper Rhine Plain and the wooded slopes of the Schlossberg and Black Forest. Drag freely across the map, scroll out for a basin-wide view, or pick any landmark, campus, or SWFR Mensa.',
+        'Founded by the Zähringen dukes in 1120 where the Dreisam valley opens into the Rhine plain, Freiburg catches warm Black Forest thermals—locally called the Höllentäler—after sunset. Roam the basin freely, or select a landmark, university quarter, or SWFR Mensa.',
       facts: [
         ['Population', '237,000'],
         ['Old Town Alt.', '278 m'],
@@ -50,10 +50,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Minster',
       pinLabel: 'Freiburg Minster',
       category: 'landmarks',
-      kicker: 'Münsterplatz · Landmark',
+      kicker: 'Münsterplatz · Plate I',
       title: 'Freiburg Minster',
       text:
-        'The red-sandstone Gothic cathedral whose 116-meter filigree spire dominates every skyline view across the city basin—celebrated for its open-stonework West Tower and lively daily farmers market.',
+        'Carved from warm Kaiserstuhl and Black Forest red sandstone, the 116-meter West Tower is the only Gothic spire in Germany completed in the Middle Ages. Its pierced stone filigree rises above the daily farmers’ market on Münsterplatz.',
       facts: [
         ['Spire Height', '116 m'],
         ['Built', 'c. 1200–1513'],
@@ -69,10 +69,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Bächle',
       pinLabel: 'Old Town Bächle',
       category: 'landmarks',
-      kicker: 'Historic Waterways',
+      kicker: 'Altstadt · Hydrological Spine',
       title: 'Freiburg Bächle',
       text:
-        'Over nine kilometers of medieval stone-lined water channels fed by the River Dreisam flow beside cobbled Altstadt alleys, naturally cooling summer streets. Toggle "Highlight Bächle" to trace the whole network.',
+        'First recorded in 1220, 15.9 kilometers of porphyry-lined gutters channel clear Dreisam water along the cobbles—once for firefighting and livestock, now for cooling summer air. Local lore warns that anyone who accidentally steps in must marry a Freiburger.',
       facts: [
         ['Total Length', '15.9 km (9.4 km open)'],
         ['First Mention', '1220'],
@@ -87,10 +87,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Hauptbahnhof',
       pinLabel: 'Hauptbahnhof (Central Station)',
       category: 'landmarks',
-      kicker: 'Rail & Tram Hub · Stühlinger',
+      kicker: 'Stühlinger · Transit Threshold',
       title: 'Freiburg Hauptbahnhof',
       text:
-        'Freiburg’s central railway station links Rhine-valley ICE high-speed and Black Forest regional trains with the Stühlingerbrücke tram overpass—where four VAG lines fan out across the entire city.',
+        'Where Rhine-valley ICE tracks meet the steep Höllentalbahn climbing into the Black Forest, the Stühlingerbrücke spans the rails as a steel tram deck. Four VAG lines cross overhead, linking the station concourse directly to the Old Town.',
       facts: [
         ['Rail Lines', 'Rheintal & Höllentalbahn'],
         ['Tram Overpass', 'Stühlingerbrücke'],
@@ -105,10 +105,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Konzerthaus',
       pinLabel: 'Konzerthaus',
       category: 'landmarks',
-      kicker: 'Concert & Congress Hall · West Altstadt',
+      kicker: 'West Altstadt · 1996',
       title: 'Konzerthaus Freiburg',
       text:
-        'Rising right south of the Hauptbahnhof, Dietrich Bangert’s stepped stone-and-glass hall seats over 1,700 listeners in acoustic excellence and anchors civic concerts and congresses.',
+        'Designed by Dietrich Bangert just south of the tracks, this stepped stone-and-glass volume wraps a 1,744-seat timber concert hall in a cantilevered arcade. Its sober limestone facade marks the civic threshold between railway infrastructure and the medieval core.',
       facts: [
         ['Opened', '1996'],
         ['Main Hall', '1,744 seats'],
@@ -123,10 +123,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Colombischlössle',
       pinLabel: 'Colombischlössle',
       category: 'landmarks',
-      kicker: 'Colombi Park · Archaeological Museum',
-      title: 'Colombischlössle & Park',
+      kicker: 'Colombipark · 1861',
+      title: 'Colombischlössle',
       text:
-        'Tucked inside a leafy terraced park halfway between the Hauptbahnhof and Old Town, this 1861 Neo-Gothic villa now houses Freiburg’s Archaeological Museum.',
+        'Built as a Tudor-Gothic summer villa for Countess Zea Bermúdez de Colombi atop a former Vauban bastion, the sandstone manor overlooks terraced chestnut lawns. Today its vaulted rooms house Freiburg’s Archaeological Museum.',
       facts: [
         ['Built', '1859–1861'],
         ['Style', 'Neo-Gothic Villa'],
@@ -141,10 +141,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Stadttheater',
       pinLabel: 'Stadttheater',
       category: 'landmarks',
-      kicker: 'Opera, Drama & Dance · Bertoldstraße',
+      kicker: 'Bertoldstraße · Civic Stage',
       title: 'Theater Freiburg',
       text:
-        'Standing opposite the University Library on Bertoldstraße, Freiburg’s historic municipal theater brings opera, drama, ballet, and symphony performances to four stages.',
+        'Rebuilt from the 1910 Neo-Baroque shell after 1949, the municipal theater anchors Bertoldstraße across from the dark-glass University Library. Four stages host opera, chamber drama, and contemporary dance beneath its sandstone portico.',
       facts: [
         ['Built', '1910 (rebuilt 1949)'],
         ['Stages', '4 performance halls'],
@@ -159,10 +159,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Martinstor',
       pinLabel: 'Martinstor',
       category: 'landmarks',
-      kicker: 'Medieval Gate & Transit Hub',
+      kicker: 'Kaiser-Joseph-Straße · 1202',
       title: 'Martinstor & Bertoldsbrunnen',
       text:
-        'Just steps from Bertoldsbrunnen—where every Freiburg tram line intersects—the 1202 Martinstor rises above Kaiser-Joseph-Straße with its stepped gable and 66-meter turret.',
+        'Beside Bertoldsbrunnen—the stone crossroads where all five VAG tram lines converge—the 1202 Martinstor still straddles Kaiser-Joseph-Straße. Architect Carl Schäfer raised its steep hipped roof and 66-meter turret in 1901.',
       facts: [
         ['Tower Height', '66 m'],
         ['Original Core', '1202'],
@@ -178,10 +178,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Schwabentor',
       pinLabel: 'Schwabentor',
       category: 'landmarks',
-      kicker: 'Eastern Old Town Gate',
+      kicker: 'Oberlinden · Eastern Gate',
       title: 'Schwabentor',
       text:
-        'Guarding the salt-trade approach into the Old Town beneath the Schlossberg slopes since the 13th century, crowned with a steep tiled crow-stepped roof and onion cupola.',
+        'Guarding the old salt road down from Swabia since 1250, this stout sandstone gatehouse sits hard against the Schlossberg’s vineyard foot. Its crow-stepped gable and copper onion cupola date to the turn-of-the-century romantic restoration.',
       facts: [
         ['Tower Height', '46 m'],
         ['Built', 'c. 1250 (altered 1901)'],
@@ -197,10 +197,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Schlossberg',
       pinLabel: 'Schlossbergturm',
       category: 'landmarks',
-      kicker: 'Lookout Ridge · Black Forest',
+      kicker: 'Schlossberg Ridge · 456 m ASL',
       title: 'Schlossberg & Lookout',
       text:
-        'Rising right above the Old Town’s eastern flank, Schlossberg’s 35-meter steel lookout tower rewards hikers with a sweeping panorama from the Minster spire west to the Kaiserstuhl vineyards.',
+        'Once crowned by Vauban’s star fortresses, the wooded porphyry spur rises directly behind the Old Town’s eastern rooftops. Climbing the 153 steel spiral treads of the 35-meter tower opens sightlines from the Minster spire to the Kaiserstuhl.',
       facts: [
         ['Ridge Elevation', '~456 m ASL'],
         ['Tower Height', '35 m'],
@@ -216,10 +216,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'University',
       pinLabel: 'University of Freiburg (Central)',
       category: 'campus',
-      kicker: 'Albert-Ludwigs-Universität · Central Campus',
+      kicker: 'Albert-Ludwigs-Universität · Est. 1457',
       title: 'University of Freiburg',
       text:
-        'Founded in 1457, the University anchors Freiburg’s historic center around Kollegiengebäude I–IV, the faceted dark-glass University Library, and the iconic Wiwilíbrücke cycling bridge.',
+        'Woven into the city center since 1457, the university pairs the 1911 sandstone Kollegiengebäude I with Degelo’s faceted, solar-reflective glass-and-concrete UB library. Cyclists stream across the steel Wiwilíbrücke between lectures and the Dreisam.',
       facts: [
         ['Founded', '1457'],
         ['Students', '~24,500'],
@@ -235,10 +235,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Airport',
       pinLabel: 'Flugplatz Freiburg (Airport)',
       category: 'landmarks',
-      kicker: 'Airfield · Runway 16/34 (EDTF)',
+      kicker: 'Northwest Basin · ICAO EDTF',
       title: 'Flugplatz Freiburg',
       text:
-        'Historic regional airfield in northwest Freiburg beside Messe and the Faculty of Engineering, serving general aviation, business flights, and Black Forest aerial sightseeing.',
+        'Laid out in 1908 beside the Dreisam plain, the 1,400-meter grass-and-asphalt strip of Runway 16/34 still handles gliders and light aircraft. Its open horizon borders the Messe exhibition halls and the engineering campus.',
       facts: [
         ['ICAO Code', 'EDTF'],
         ['Runway', '16/34 (1,400 m)'],
@@ -253,10 +253,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Tech. Faculty',
       pinLabel: 'Technical Faculty (Engineering)',
       category: 'campus',
-      kicker: 'Faculty of Engineering · Campus Flugplatz',
-      title: 'Technical Faculty (Engineering)',
+      kicker: 'Campus Flugplatz · Est. 1995',
+      title: 'Technical Faculty',
       text:
-        'On Freiburg’s northwest Flugplatz campus alongside the airfield and Messe, the Faculty of Engineering unites Computer Science (IIF), Microsystems (IMTEK), and Sustainable Systems (INATECH).',
+        'Freiburg’s youngest faculty occupies a gridded research park of cleanrooms, timber-clad labs, and solar testbeds beside the airfield. Computer Science, Microsystems (IMTEK), and Sustainable Systems (INATECH) share the Line 4 tram spine.',
       facts: [
         ['Founded', '1995 (Youngest Faculty)'],
         ['Institutes', 'Computer Sci · IMTEK · INATECH'],
@@ -271,10 +271,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'StuSie',
       pinLabel: 'StuSie Student Village',
       category: 'campus',
-      kicker: 'Student Housing · Seepark',
-      title: 'StuSie (Studentensiedlung)',
+      kicker: 'Seepark · Studentensiedlung',
+      title: 'StuSie Student Village',
       text:
-        'Freiburg’s largest student residential village sits right beside Seepark and Flückigersee along Sundgauallee—home to thousands of students, bike paths, and Line 1 tram access to campus.',
+        'Set along Sundgauallee beside the artificial Flückigersee, Freiburg’s largest SWFR student quarter houses over 2,000 residents in concrete-and-timber blocks. Summer evenings spill onto the lakeside lawns before the Line 1 tram or FR1 bikeway.',
       facts: [
         ['Operator', 'SWFR Freiburg'],
         ['Location', 'Sundgauallee · Seepark'],
@@ -289,10 +289,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       label: 'Vauban',
       pinLabel: 'Vauban & Student Dorms',
       category: 'campus',
-      kicker: 'Solar Eco-District & Studentendorf',
-      title: 'Vauban & Student Dorms',
+      kicker: 'Southern Quarter · Solar Urbanism',
+      title: 'Vauban & Studentendorf',
       text:
-        'Built on a former garrison in southern Freiburg, Vauban pairs plus-energy timber housing and Studentendorf / SUSI student dorms along a grassy Line 3 tram boulevard.',
+        'Converted from a French military barracks in the 1990s, Vauban replaces through-traffic with car-free Spielstraßen, passive timber rows, and plus-energy solar roofs. Studentendorf and self-governed SUSI dorms line the grassy Line 3 tramway.',
       facts: [
         ['Student Dorms', 'Studentendorf & SUSI'],
         ['Tram Spine', 'VAG Line 3 Green Track'],
@@ -311,7 +311,7 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       kicker: 'SWFR Canteen · Central Campus',
       title: 'Mensa Rempartstraße',
       text:
-        'Studierendenwerk Freiburg’s flagship central dining hall at Rempartstraße 18 serves thousands of daily meals beside KG I and the University Library—also home to MensaBar and Café Cube.',
+        'At Rempartstraße 18, the modernist concrete dining hall feeds thousands between lectures at KG I and the UB—with MensaBar and Café Cube sharing the same concrete frame. Lunchtime trays spill onto the terrace steps whenever the sun clears.',
       facts: [
         ['Address', 'Rempartstraße 18'],
         ['District', 'Old Town / Central Uni'],
@@ -327,10 +327,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       pinLabel: 'Mensa Institutsviertel',
       category: 'mensa',
       isMensa: true,
-      kicker: 'SWFR Canteen · Natural Sciences',
+      kicker: 'SWFR Canteen · Institutsviertel',
       title: 'Mensa Institutsviertel',
       text:
-        'Serving Biology, Chemistry, Physics, and Mathematics buildings north of the Old Town along Stefan-Meier-Straße—paired with the popular Institutscafé for quick espresso between labs.',
+        'Serving the Natural Sciences and Mathematics along Stefan-Meier-Straße, this low-slung canteen bridges the 1960s lab blocks north of the Old Town. Next door, the Institutscafé keeps espresso flowing between chemistry and physics practicals.',
       facts: [
         ['Address', 'Stefan-Meier-Straße 28'],
         ['Campus', 'Institutsviertel Sciences'],
@@ -346,10 +346,10 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       pinLabel: 'Mensa Flugplatz',
       category: 'mensa',
       isMensa: true,
-      kicker: 'SWFR Canteen · Faculty of Engineering',
-      title: 'Mensa Flugplatz (Tech. Faculty)',
+      kicker: 'SWFR Canteen · Engineering',
+      title: 'Mensa Flugplatz',
       text:
-        'Directly serving the Technical Faculty / Faculty of Engineering on Georges-Köhler-Allee with freshly cooked lunches and Café Flugplatz overlooking the campus green.',
+        'Anchored on Georges-Köhler-Allee, the glazed dining pavilion serves the Technical Faculty with daily lunches overlooking the open airfield meadows. Café Flugplatz extends the hall into an informal study room for coders and lab teams.',
       facts: [
         ['Address', 'Georges-Köhler-Allee 82'],
         ['Campus', 'Technical Faculty / Flugplatz'],
@@ -368,7 +368,7 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       kicker: 'SWFR Canteen · PH Campus East',
       title: 'Mensa Littenweiler',
       text:
-        'Located in leafy eastern Freiburg at the University of Education (PH Freiburg), serving student teachers and Dreisamtal campuses alongside the Pädagogik-Café.',
+        'Out in eastern Littenweiler where the Black Forest foothills close in on the Dreisam valley, this canteen serves the University of Education (PH Freiburg). Student teachers gather at the Pädagogik-Café a short walk from the Line 1 Römerhof stop.',
       facts: [
         ['Address', 'Kunzenweg 29'],
         ['Campus', 'PH Freiburg · Littenweiler'],
@@ -385,9 +385,9 @@ export function buildTourStops(heightAt: TerrainSampler): TourStop[] {
       category: 'mensa',
       isMensa: true,
       kicker: 'SWFR Canteen · Musikhochschule',
-      title: 'MusiKantine (SWFR)',
+      title: 'MusiKantine',
       text:
-        'Intimate SWFR Mensa inside the Freiburg University of Music along Schwarzwaldstraße in Oberau—just steps from the Dreisam riverfront bikeway.',
+        'Set inside the Freiburg University of Music along Schwarzwaldstraße in Oberau, this intimate SWFR canteen sits steps from the Dreisam riverfront bikeway. Practice-room scales drift across the courtyard between rehearsals.',
       facts: [
         ['Location', 'Mendelssohn-Bartholdy-Platz 1'],
         ['Campus', 'Musikhochschule Freiburg'],
