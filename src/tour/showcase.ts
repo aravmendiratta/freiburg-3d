@@ -45,7 +45,7 @@ interface Shot {
 }
 
 const FPS = 60;
-const DURATION_SEC = 18.5;
+const DURATION_SEC = 33.5;
 const TOTAL_FRAMES = Math.round(DURATION_SEC * FPS);
 const MP4_FILENAME = 'freiburg-3d-showcase-60fps.mp4';
 const WEBM_FILENAME = 'freiburg-3d-showcase-60fps.webm';
@@ -54,7 +54,7 @@ function smoothBlend(t: number): number {
   const clamped = Math.max(0, Math.min(1, t));
   const eased =
     clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
-  return 0.42 * eased + 0.58 * clamped;
+  return 0.65 * eased + 0.35 * clamped;
 }
 
 function pickSupportedWebmMime(): string {
@@ -202,159 +202,140 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
   const curve = (points: THREE.Vector3[]): THREE.CatmullRomCurve3 =>
     new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
 
-  // Fast, punchy 18.5s LinkedIn & X/Twitter reel:
-  // 0-2.8s Münster pan -> 2.8-8.0s quick Day highlights -> 8.0s Night wide panorama -> 12.2-18.5s quick Night pans
+  // Medium-speed 33.5s editorial reel:
+  // Day (Münster -> Stadttheater -> Hauptbahnhof) -> Night far panorama -> Day (Seepark -> Engineering Campus -> Airport)
   const shots: Shot[] = [
     {
       startSec: 0,
-      endSec: 2.8,
+      endSec: 5.0,
       night: false,
       baechle: false,
       tag: 'DAY · ALTSTADT',
       title: 'Freiburger Münster',
       subtitle: '116 m Red-Sandstone Gothic Spire',
       eyeCurve: curve([
-        pt(-135, 118, -68),
-        pt(-55, 114, -92),
-        pt(58, 108, -72),
+        pt(-145, 118, -75),
+        pt(-40, 115, -95),
+        pt(85, 112, -55),
       ]),
       targetCurve: curve([
-        pt(12, 58, 39.1),
-        pt(8, 62, 39.1),
+        pt(12, 56, 39.1),
+        pt(8, 60, 39.1),
         pt(6, 56, 39.1),
       ]),
     },
     {
-      startSec: 2.8,
-      endSec: 4.5,
+      startSec: 5.0,
+      endSec: 9.5,
       night: false,
       baechle: false,
-      tag: 'DAY · OLD TOWN',
-      title: 'Bächle & VAG Trams',
-      subtitle: 'Stone Street Canals · Kaiser-Joseph-Straße',
+      tag: 'DAY · KULTUR',
+      title: 'Theater Freiburg (Stadttheater)',
+      subtitle: 'Municipal Theater & University Library',
       eyeCurve: curve([
-        pt(-105, 48, 25),
-        pt(-155, 52, 130),
-        pt(-205, 62, 225),
+        pt(-740, 105, 195),
+        pt(-620, 98, 240),
+        pt(-440, 102, 225),
       ]),
       targetCurve: curve([
-        pt(-130, 8, 95),
-        pt(-170, 8, 175),
-        pt(-235, 18, 240),
+        pt(-542.8, 18, 76.8),
+        pt(-541.0, 20, 110.0),
+        pt(-539.6, 20, 165.0),
       ]),
     },
     {
-      startSec: 4.5,
-      endSec: 6.2,
+      startSec: 9.5,
+      endSec: 14.0,
       night: false,
       baechle: false,
       tag: 'DAY · TRANSIT',
       title: 'Freiburg Hauptbahnhof',
-      subtitle: 'ICE Rail Hub & Stühlingerbrücke',
+      subtitle: 'ICE Rail Hub, Stühlingerbrücke & Wiwilíbrücke',
       eyeCurve: curve([
-        pt(-920, 125, -40),
-        pt(-875, 118, -145),
-        pt(-810, 128, -280),
+        pt(-960, 138, -25),
+        pt(-925, 128, -175),
+        pt(-840, 135, -340),
       ]),
       targetCurve: curve([
-        pt(-744, 14, -180),
-        pt(-744, 14, -232),
-        pt(-744, 16, -290),
+        pt(-743.8, 16, -180),
+        pt(-743.8, 16, -231.9),
+        pt(-743.8, 18, -285),
       ]),
     },
     {
-      startSec: 6.2,
-      endSec: 8.0,
-      night: false,
-      baechle: false,
-      tag: 'DAY · CAMPUS',
-      title: 'University & Mensa Rempartstraße',
-      subtitle: 'University Library & Central Campus',
-      eyeCurve: curve([
-        pt(-640, 110, 290),
-        pt(-510, 108, 360),
-        pt(-340, 115, 395),
-      ]),
-      targetCurve: curve([
-        pt(-540, 22, 180),
-        pt(-480, 18, 245),
-        pt(-428, 14, 352),
-      ]),
-    },
-    {
-      startSec: 8.0,
-      endSec: 12.2,
+      startSec: 14.0,
+      endSec: 20.0,
       night: true,
       baechle: true,
-      tag: 'NIGHT · OVERVIEW',
+      tag: 'NIGHT · CITYWIDE',
       title: 'Freiburg im Breisgau',
-      subtitle: 'Full City Basin & Black Forest Night Lights',
+      subtitle: 'Full City Basin & Black Forest at Night',
       eyeCurve: curve([
         pt(-2250, 920, 2050),
-        pt(-1450, 760, 2350),
-        pt(-400, 680, 2420),
+        pt(-1350, 790, 2320),
+        pt(-320, 720, 2400),
       ]),
       targetCurve: curve([
         pt(0, 40, 0),
-        pt(-60, 40, -60),
+        pt(-40, 40, -40),
         pt(40, 40, 40),
       ]),
     },
     {
-      startSec: 12.2,
-      endSec: 14.3,
-      night: true,
-      baechle: true,
-      tag: 'NIGHT · GATEWAY',
-      title: 'Martinstor & Glowing Bächle',
-      subtitle: 'Illuminated Medieval Gate & Water Channels',
+      startSec: 20.0,
+      endSec: 24.5,
+      night: false,
+      baechle: false,
+      tag: 'DAY · WEST',
+      title: 'Seepark & StuSie',
+      subtitle: 'Flückigersee, Seeparkturm & Student Village',
       eyeCurve: curve([
-        pt(-365, 86, 110),
-        pt(-270, 78, 145),
-        pt(-140, 82, 175),
+        pt(-2020, 135, -1780),
+        pt(-2260, 132, -1480),
+        pt(-2620, 140, -1240),
       ]),
       targetCurve: curve([
-        pt(-242.7, 26, 242.8),
-        pt(-210, 20, 220),
-        pt(-105, 10, 175),
+        pt(-2290, 14, -1620),
+        pt(-2382.8, 18, -1650),
+        pt(-2475.9, 16, -1359.1),
       ]),
     },
     {
-      startSec: 14.3,
-      endSec: 16.4,
-      night: true,
+      startSec: 24.5,
+      endSec: 29.0,
+      night: false,
       baechle: false,
-      tag: 'NIGHT · NORTHWEST',
-      title: 'Flugplatz & Technische Fakultät',
-      subtitle: 'Airfield Aircraft & Engineering Campus',
+      tag: 'DAY · CAMPUS',
+      title: 'Technische Fakultät',
+      subtitle: 'Faculty of Engineering · Campus Flugplatz',
       eyeCurve: curve([
-        pt(-1140, 130, -2900),
-        pt(-1260, 135, -2420),
-        pt(-1460, 145, -1720),
+        pt(-1520, 142, -1620),
+        pt(-1380, 135, -1680),
+        pt(-1140, 138, -1780),
       ]),
       targetCurve: curve([
-        pt(-1325, 10, -2740),
-        pt(-1310, 14, -2300),
-        pt(-1280, 18, -1862),
+        pt(-1340, 16, -1875),
+        pt(-1300, 18, -1868),
+        pt(-1280.4, 18, -1862.7),
       ]),
     },
     {
-      startSec: 16.4,
-      endSec: 18.5,
-      night: true,
+      startSec: 29.0,
+      endSec: 33.5,
+      night: false,
       baechle: false,
-      tag: 'NIGHT · DORMS',
-      title: 'StuSie & Vauban',
-      subtitle: 'Seepark Student Village & Eco-District',
+      tag: 'DAY · AIRFIELD',
+      title: 'Flugplatz Freiburg',
+      subtitle: 'Runway 16/34 (EDTF) & Parked Aircraft',
       eyeCurve: curve([
-        pt(-2720, 150, -1180),
-        pt(-2460, 180, -320),
-        pt(-2150, 150, 2450),
+        pt(-1090, 118, -2620),
+        pt(-1180, 112, -2810),
+        pt(-1360, 122, -2960),
       ]),
       targetCurve: curve([
-        pt(-2476, 16, -1359),
-        pt(-2240, 16, 420),
-        pt(-1911, 14, 2223),
+        pt(-1310, 10, -2710),
+        pt(-1340, 10, -2750),
+        pt(-1425, 10, -2680),
       ]),
     },
   ];
