@@ -10,6 +10,7 @@ import { plantTrees } from './simulation/details';
 import { createTraffic } from './simulation/traffic';
 import { createTourGuide } from './tour/guide';
 import { buildTourStops } from './tour/places';
+import { createShowcaseDirector } from './tour/showcase';
 import type { ChunkDescriptor } from './types/city';
 import { createHud } from './ui/hud';
 
@@ -40,7 +41,8 @@ async function boot(): Promise<void> {
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.1 : 1.45));
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, lite ? 1.05 : 1.35);
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -81,6 +83,7 @@ async function boot(): Promise<void> {
   const stops = buildTourStops(heightAt);
 
   let guide: ReturnType<typeof createTourGuide> | null = null;
+  let showcase: ReturnType<typeof createShowcaseDirector> | null = null;
   const hud = createHud(stops, uniforms, cameraCtrl, {
     onSelectStop(id) {
       guide?.goToStop(id, { durationMs: 2000, startPlaying: false });
@@ -101,6 +104,13 @@ async function boot(): Promise<void> {
     onBaechleToggle() {
       // Shared uniform baechleGlow updated directly in HUD
     },
+    onShowcase() {
+      if (showcase?.isPlaying()) {
+        showcase.stop();
+      } else {
+        showcase?.start({ record: true });
+      }
+    },
   });
 
   guide = createTourGuide({
@@ -111,6 +121,26 @@ async function boot(): Promise<void> {
     onStateChange({ activeStopId, playing }) {
       hud.setActiveStop(activeStopId);
       hud.setTourPlaying(playing);
+    },
+  });
+
+  showcase = createShowcaseDirector({
+    canvas: renderer.domElement,
+    cameraCtrl,
+    heightAt,
+    setMode(mode, instant) {
+      hud.setMode(mode, false);
+      atmosphere.setMode(mode, instant);
+      atmosphere.invalidateShadow();
+    },
+    setBaechle(active) {
+      hud.setBaechle(active, false);
+    },
+    getMode: () => hud.getMode(),
+    getBaechle: () => hud.getBaechle(),
+    onStart() {
+      guide?.closeCard();
+      traffic.setVisible(true);
     },
   });
 
@@ -161,6 +191,11 @@ async function boot(): Promise<void> {
   hud.updateLabels(camera);
   renderer.render(scene, camera);
   hud.hideLoading();
+
+  const searchParams = new URLSearchParams(window.location.search);
+  if (searchParams.get('showcase') === '1') {
+    showcase.start({ record: false, loop: true });
+  }
 
   // Stream remaining chunks silently in background with concurrency 2
   const remaining = sortedChunks.slice(1);
@@ -224,7 +259,7 @@ async function boot(): Promise<void> {
     const h = window.innerHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.05 : 1.35));
     renderer.setSize(w, h);
   });
 
@@ -236,8 +271,11 @@ async function boot(): Promise<void> {
     const dt = Math.min(0.1, Math.max(0.001, (nowMs - lastMs) / 1000));
     lastMs = nowMs;
 
+    const inShowcase = showcase?.update(dt) ?? false;
     cameraCtrl.update(dt);
-    guide?.update(dt);
+    if (!inShowcase) {
+      guide?.update(dt);
+    }
 
     cameraCtrl.controls.getTarget(targetVec, false);
     const targetDist = camera.position.distanceTo(targetVec);
@@ -248,7 +286,9 @@ async function boot(): Promise<void> {
     landmarks.update(night);
     traffic.setNight(night);
 
-    hud.updateLabels(camera);
+    if (!inShowcase) {
+      hud.updateLabels(camera);
+    }
     renderer.render(scene, camera);
   };
 

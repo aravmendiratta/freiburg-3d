@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dressTerrainMaterial } from '../atmosphere/atmosphere';
+import { dressTerrainMaterial, uniforms } from '../atmosphere/atmosphere';
 import { paintStreetDetail } from '../simulation/details';
 import type { CityArea, CityData, CityLine, TerrainGrid, TerrainSampler } from '../types/city';
 
@@ -315,9 +315,8 @@ function paintGround(
   // Paved walkways & pedestrian alleys
   strokeLineList(ctx, nonBridge.walk, '#ccc2af', (l) => Math.max(l.w, mPerPx * 1.2));
 
-  // Freiburg Bächle channels: pale stone gutter rim + crisp turquoise water
-  strokeLineList(ctx, nonBridge.baechle, '#a9a08f', (l) => Math.max(l.w + 1.4, mPerPx * 2.3));
-  strokeLineList(ctx, nonBridge.baechle, '#23a6bc', (l) => Math.max(l.w, mPerPx * 1.55));
+  // Freiburg Bächle channels: subtle warm cobblestone/pavement strip (3D stone curb & water sit above)
+  strokeLineList(ctx, nonBridge.baechle, '#b2a999', () => 1.4);
 
   // Terracotta-accented cycle paths
   strokeLineList(ctx, nonBridge.cycle, '#ccbfaa', (l) => Math.max(l.w + 1.0, mPerPx * 1.6));
@@ -385,9 +384,8 @@ function paintWaterMask(
     ctx.fill('evenodd');
   }
 
-  // Water lines (#404040) and Bächle channels (#181818)
+  // Water lines (#404040)
   const waterLines: CityLine[] = [];
-  const baechleLines: CityLine[] = [];
   const bridgeLines: CityLine[] = [];
 
   for (const line of city.lines) {
@@ -395,13 +393,10 @@ function paintWaterMask(
       bridgeLines.push(line);
     } else if (line.k === 'water') {
       waterLines.push(line);
-    } else if (line.k === 'baechle') {
-      baechleLines.push(line);
     }
   }
 
   strokeLineList(ctx, waterLines, '#404040', (l) => Math.max(l.w, mPerPx * 1.9));
-  strokeLineList(ctx, baechleLines, '#181818', (l) => Math.max(l.w, mPerPx * 1.65));
 
   // Bridges mask back to #ffffff so dry deck passes cleanly over rivers
   strokeLineList(ctx, bridgeLines, '#ffffff', (l) => Math.max(l.w + 1.4, mPerPx * 2.1));
@@ -609,6 +604,191 @@ function estimateValleyFloor(heights: Float32Array): number {
   return sample[Math.floor(sample.length * 0.12)] ?? 265;
 }
 
+function resamplePolyline(
+  pts: [number, number][],
+  maxSegLen = 8
+): [number, number][] {
+  if (pts.length < 2) return [];
+  const out: [number, number][] = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) continue;
+    const steps = Math.max(1, Math.ceil(len / maxSegLen));
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      out.push([ax + dx * t, az + dz * t]);
+    }
+  }
+  return out.length >= 2 ? out : [];
+}
+
+function buildMergedRibbonGeometry(
+  polylines: [number, number][][],
+  width: number,
+  yOffset: number,
+  heightAt: TerrainSampler
+): THREE.BufferGeometry | null {
+  let totalVerts = 0;
+  let totalIndices = 0;
+  for (const pts of polylines) {
+    if (pts.length < 2) continue;
+    totalVerts += pts.length * 2;
+    totalIndices += (pts.length - 1) * 6;
+  }
+  if (totalVerts === 0 || totalIndices === 0) return null;
+
+  const halfW = width * 0.5;
+  const positions = new Float32Array(totalVerts * 3);
+  const indices =
+    totalVerts > 65535
+      ? new Uint32Array(totalIndices)
+      : new Uint16Array(totalIndices);
+
+  let vCursor = 0;
+  let iCursor = 0;
+
+  for (const pts of polylines) {
+    const n = pts.length;
+    if (n < 2) continue;
+    const baseVert = vCursor;
+
+    for (let i = 0; i < n; i++) {
+      const [x, z] = pts[i];
+      let tx = 0;
+      let tz = 0;
+
+      if (i > 0) {
+        const dx = x - pts[i - 1][0];
+        const dz = z - pts[i - 1][1];
+        const len = Math.hypot(dx, dz);
+        if (len > 1e-6) {
+          tx += dx / len;
+          tz += dz / len;
+        }
+      }
+      if (i < n - 1) {
+        const dx = pts[i + 1][0] - x;
+        const dz = pts[i + 1][1] - z;
+        const len = Math.hypot(dx, dz);
+        if (len > 1e-6) {
+          tx += dx / len;
+          tz += dz / len;
+        }
+      }
+
+      let tLen = Math.hypot(tx, tz);
+      if (tLen < 1e-6 && i < n - 1) {
+        tx = pts[i + 1][0] - x;
+        tz = pts[i + 1][1] - z;
+        tLen = Math.hypot(tx, tz);
+      }
+      if (tLen > 1e-6) {
+        tx /= tLen;
+        tz /= tLen;
+      } else {
+        tx = 1;
+        tz = 0;
+      }
+
+      // Perpendicular in XZ plane; L = p - halfW * n, R = p + halfW * n gives +Y normals
+      const nx = -tz;
+      const nz = tx;
+      const y = heightAt(x, z) + yOffset;
+
+      const pL = vCursor * 3;
+      positions[pL] = x - halfW * nx;
+      positions[pL + 1] = y;
+      positions[pL + 2] = z - halfW * nz;
+
+      const pR = (vCursor + 1) * 3;
+      positions[pR] = x + halfW * nx;
+      positions[pR + 1] = y;
+      positions[pR + 2] = z + halfW * nz;
+
+      vCursor += 2;
+    }
+
+    for (let i = 0; i < n - 1; i++) {
+      const l0 = baseVert + i * 2;
+      const r0 = l0 + 1;
+      const l1 = l0 + 2;
+      const r1 = l0 + 3;
+
+      indices[iCursor++] = l0;
+      indices[iCursor++] = r0;
+      indices[iCursor++] = l1;
+
+      indices[iCursor++] = r0;
+      indices[iCursor++] = r1;
+      indices[iCursor++] = l1;
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function buildBaechleMeshes(
+  lines: CityLine[],
+  heightAt: TerrainSampler
+): THREE.Group {
+  const baechleGroup = new THREE.Group();
+  baechleGroup.name = 'baechle-channels';
+
+  const polylines: [number, number][][] = [];
+  for (const line of lines) {
+    if (line.k !== 'baechle' || line.b === 1 || line.p.length < 2) continue;
+    const sampled = resamplePolyline(line.p, 8);
+    if (sampled.length >= 2) {
+      polylines.push(sampled);
+    }
+  }
+
+  if (polylines.length === 0) return baechleGroup;
+
+  const curbGeo = buildMergedRibbonGeometry(polylines, 1.15, 0.035, heightAt);
+  if (curbGeo) {
+    const curbMat = new THREE.MeshStandardMaterial({
+      color: '#aba292',
+      roughness: 0.88,
+    });
+    const curbMesh = new THREE.Mesh(curbGeo, curbMat);
+    curbMesh.name = 'baechle-curbs';
+    curbMesh.receiveShadow = true;
+    curbMesh.castShadow = false;
+    baechleGroup.add(curbMesh);
+  }
+
+  const waterGeo = buildMergedRibbonGeometry(polylines, 0.42, 0.065, heightAt);
+  if (waterGeo) {
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: '#2297b2',
+      roughness: 0.16,
+      metalness: 0.18,
+      emissive: '#35e4f5',
+      emissiveIntensity: 0.08,
+    });
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.name = 'baechle-water';
+    waterMesh.receiveShadow = true;
+    waterMesh.castShadow = false;
+    waterMesh.onBeforeRender = () => {
+      waterMat.emissiveIntensity = 0.08 + uniforms.baechleGlow.value * 1.45;
+    };
+    baechleGroup.add(waterMesh);
+  }
+
+  return baechleGroup;
+}
+
 export function buildTerrainScene(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
@@ -680,6 +860,8 @@ export function buildTerrainScene(
   innerMesh.receiveShadow = true;
   innerMesh.castShadow = false;
   group.add(innerMesh);
+
+  group.add(buildBaechleMeshes(city.lines, heightAt));
 
   // 3. Outer Black Forest Mountain Skirt (~60 m step, lowered slightly under inner overlap)
   const valleyFloorY = estimateValleyFloor(grid.innerHeights);

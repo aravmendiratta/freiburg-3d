@@ -1089,9 +1089,9 @@ export function createTraffic(
   }
 
   // =========================================================================
-  // 4. STATIC PEDESTRIANS (ALTSTADT, HBF, UNI & MENSA PLAZAS)
+  // 4. STATIC PEDESTRIANS (ALTSTADT, HBF, UNI, MENSA & NEIGHBORHOOD PLAZAS)
   // =========================================================================
-  const pedCount = walkGraph.edges.length > 0 ? (lite ? 200 : 480) : 0;
+  const pedCount = walkGraph.edges.length > 0 ? (lite ? 320 : 780) : 0;
   if (pedCount > 0) {
     const coatGeom = new THREE.CapsuleGeometry(0.18, 0.44, 3, 6);
     coatGeom.scale(1.15, 1.0, 0.78);
@@ -1121,11 +1121,27 @@ export function createTraffic(
     for (let i = 0; i < walkGraph.edges.length; i++) {
       const e = walkGraph.edges[i];
       const inAltstadt = Math.abs(e.ax) < 820 && Math.abs(e.az) < 480;
-      const nearTechFak = Math.hypot(e.ax + 1320, e.az + 1880) < 280;
-      const nearStuSie = Math.hypot(e.ax + 2475, e.az + 1360) < 260;
-      const nearVauban = Math.hypot(e.ax + 2050, e.az - 2220) < 280;
-      const nearInstitut = Math.hypot(e.ax + 240, e.az + 730) < 220;
-      if (inAltstadt || nearTechFak || nearStuSie || nearVauban || nearInstitut) {
+      const nearHbfKonzerthaus = Math.hypot(e.ax + 740, e.az + 110) < 280;
+      const nearMensaRempart = Math.hypot(e.ax + 428, e.az - 352) < 200;
+      const nearInstitut = Math.hypot(e.ax + 240, e.az + 730) < 240;
+      const nearTechFak = Math.hypot(e.ax + 1360, e.az + 1895) < 300;
+      const nearStuSie = Math.hypot(e.ax + 2475, e.az + 1360) < 300;
+      const nearVauban = Math.hypot(e.ax + 2050, e.az - 2220) < 300;
+      const nearMensaLittenweiler = Math.hypot(e.ax - 3113, e.az - 1658) < 240;
+      const nearMusiKantine = Math.hypot(e.ax - 1552, e.az - 804) < 220;
+      const nearSchlossberg = Math.hypot(e.ax - 726, e.az - 96) < 260;
+      if (
+        inAltstadt ||
+        nearHbfKonzerthaus ||
+        nearMensaRempart ||
+        nearInstitut ||
+        nearTechFak ||
+        nearStuSie ||
+        nearVauban ||
+        nearMensaLittenweiler ||
+        nearMusiKantine ||
+        nearSchlossberg
+      ) {
         campusAndPlazaWalkEdges.push(i);
       }
     }

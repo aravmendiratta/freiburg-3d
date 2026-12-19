@@ -54,8 +54,8 @@ export function createCameraController(
   heightAt: TerrainSampler
 ): CityCameraController {
   const controls = new CameraControls(camera, domElement);
-  controls.smoothTime = 0.12;
-  controls.draggingSmoothTime = 0.08;
+  controls.smoothTime = 0.16;
+  controls.draggingSmoothTime = 0.11;
   controls.restThreshold = 0.02;
   controls.minDistance = 14;
   controls.maxDistance = 14000;

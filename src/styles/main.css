@@ -244,6 +244,17 @@ a:focus-visible {
   padding: 4px 9px;
 }
 
+.icon-btn--showcase {
+  border-color: rgba(223, 105, 70, 0.5);
+  background: rgba(223, 105, 70, 0.16);
+  color: #fffcf7;
+}
+
+.icon-btn--showcase:hover {
+  background: rgba(223, 105, 70, 0.3);
+  border-color: var(--terracotta);
+}
+
 /* Fluid bottom-center floating studio dock */
 .dock {
   position: fixed;
@@ -839,6 +850,77 @@ footer a:hover {
 .scroll-arrow:hover {
   background: var(--glass-chip-hover);
   color: var(--cream);
+}
+
+/* Cinema / 60 FPS Showcase Mode */
+body.is-cinema #labels,
+body.is-cinema .masthead-float,
+body.is-cinema .top-pills,
+body.is-cinema #guide-tip,
+body.is-cinema #hud-panel,
+body.is-cinema #card,
+body.is-cinema footer {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.showcase-pill {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--rim-strong);
+  background: rgba(14, 13, 12, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-float);
+  color: var(--cream);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.showcase-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--terracotta);
+  flex: none;
+}
+
+.showcase-pill.is-recording .showcase-dot {
+  background: #ff4d4d;
+  box-shadow: 0 0 10px rgba(255, 77, 77, 0.8);
+  animation: showcasePulse 1.1s ease-in-out infinite;
+}
+
+@keyframes showcasePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+#showcase-stop {
+  min-height: 24px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rim);
+  background: rgba(255, 248, 236, 0.12);
+  color: #fffcf7;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+#showcase-stop:hover {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
 }
 
 /* Mobile Layout */

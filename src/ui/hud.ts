@@ -19,6 +19,7 @@ export interface HudCallbacks {
   onDragModeChange(mode: DragMode): void;
   onLifeToggle(visible: boolean): void;
   onBaechleToggle(active: boolean): void;
+  onShowcase?(): void;
 }
 
 export interface HudController {
@@ -27,8 +28,10 @@ export interface HudController {
   setActiveStop(stopId: string | null): void;
   setTourPlaying(playing: boolean): void;
   setMode(mode: TimeMode, syncHash?: boolean): void;
+  getMode(): TimeMode;
   setDragMode(mode: DragMode, syncHash?: boolean): void;
   setBaechle(active: boolean, syncHash?: boolean): void;
+  getBaechle(): boolean;
   setStatus(message: string): void;
   hideLoading(): void;
   updateLabels(camera: THREE.PerspectiveCamera): void;
@@ -87,6 +90,7 @@ export function createHud(
   const baechleToggle = el<HTMLInputElement>('baechle-toggle');
   const dayNightGroup = el<HTMLElement>('day-night');
   const dragModeGroup = el<HTMLElement>('drag-mode');
+  const showcaseBtn = el<HTMLButtonElement>('showcase-btn');
   const shareBtn = el<HTMLButtonElement>('share-btn');
   const helpBtn = el<HTMLButtonElement>('help-btn');
   const guideTip = el<HTMLElement>('guide-tip');
@@ -395,6 +399,12 @@ export function createHud(
   };
   baechleToggle.addEventListener('change', onBaechleChange);
 
+  const onShowcaseClick = (): void => {
+    dismissGuide();
+    callbacks.onShowcase?.();
+  };
+  showcaseBtn.addEventListener('click', onShowcaseClick);
+
   const onShareClick = async (): Promise<void> => {
     const fullHash = buildShareHash(true);
     window.history.replaceState(null, '', fullHash);
@@ -477,6 +487,10 @@ export function createHud(
       if (sync) syncHash(false);
     },
 
+    getMode() {
+      return currentMode;
+    },
+
     setDragMode(mode, sync = false) {
       currentDragMode = mode;
       updatePressedGroup(dragModeGroup, mode);
@@ -488,6 +502,10 @@ export function createHud(
       baechleToggle.checked = active;
       sharedUniforms.baechleGlow.value = active ? 1 : 0;
       if (sync) syncHash(false);
+    },
+
+    getBaechle() {
+      return currentBaechle;
     },
 
     setStatus(message) {
@@ -597,6 +615,7 @@ export function createHud(
       tourBtn.removeEventListener('click', onTourClick);
       lifeToggle.removeEventListener('change', onLifeChange);
       baechleToggle.removeEventListener('change', onBaechleChange);
+      showcaseBtn.removeEventListener('click', onShowcaseClick);
       if (hashSyncTimer !== null) window.clearTimeout(hashSyncTimer);
       if (copyTimer !== null) window.clearTimeout(copyTimer);
     },
