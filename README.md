@@ -6,11 +6,16 @@
 
 Explore the medieval Old Town, trace the narrow stone-lined **Bächle** canals, switch between golden afternoon sun and night lighting, click any 3D building to inspect its story, or roam freely from the **Freiburger Münster** out to **StuSie**, **Vauban**, **Technische Fakultät**, **Flugplatz Freiburg**, and the **Schlossberg**.
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-freiburgin3d.workers.dev-df6946?style=flat-square&logo=cloudflare&logoColor=white)](https://freiburgin3d.mendirattarav.workers.dev/)
 ![Three.js](https://img.shields.io/badge/Three.js-0.170-191714?style=flat-square&logo=three.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-1d5da8?style=flat-square&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-6-df6946?style=flat-square&logo=vite&logoColor=white)
 ![Static Deploy](https://img.shields.io/badge/Hosting-Cloudflare%20%7C%20Zero%20Backend-f38020?style=flat-square&logo=cloudflare&logoColor=white)
 ![Open Data](https://img.shields.io/badge/Data-City%20of%20Freiburg%20%C2%B7%20OSM-157347?style=flat-square)
+
+<br />
+
+**[Launch Live Tour → freiburgin3d.mendirattarav.workers.dev](https://freiburgin3d.mendirattarav.workers.dev/)**
 
 <br />
 
