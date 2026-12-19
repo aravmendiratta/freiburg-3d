@@ -45,7 +45,7 @@ interface Shot {
 }
 
 const FPS = 60;
-const DURATION_SEC = 33.5;
+const DURATION_SEC = 46.5;
 const TOTAL_FRAMES = Math.round(DURATION_SEC * FPS);
 const MP4_FILENAME = 'freiburg-3d-showcase-60fps.mp4';
 const WEBM_FILENAME = 'freiburg-3d-showcase-60fps.webm';
@@ -82,13 +82,13 @@ function triggerDownload(blob: Blob, filename: string): void {
 
 async function pickH264Config(width: number, height: number): Promise<VideoEncoderConfig | null> {
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
-  const codecs = ['avc1.640028', 'avc1.4d002a', 'avc1.42001f'];
+  const codecs = ['avc1.64002a', 'avc1.640028', 'avc1.4d002a', 'avc1.42001f'];
   for (const codec of codecs) {
     const cfg: VideoEncoderConfig = {
       codec,
       width,
       height,
-      bitrate: 12_000_000,
+      bitrate: 24_000_000,
       framerate: FPS,
       latencyMode: 'quality',
     };
@@ -202,12 +202,14 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
   const curve = (points: THREE.Vector3[]): THREE.CatmullRomCurve3 =>
     new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
 
-  // Medium-speed 33.5s editorial reel:
-  // Day (Münster -> Stadttheater -> Hauptbahnhof) -> Night far panorama -> Day (Seepark -> Engineering Campus -> Airport)
+  // Medium-speed 46.5s iconic landmarks showcase:
+  // Day (Münster -> Martinstor -> Schwabentor/Schlossberg -> Stadttheater/UB -> Hauptbahnhof)
+  // -> Mid-reel Night Citywide Panorama
+  // -> Day (Herz-Jesu-Kirche/Konzerthaus -> Seepark/StuSie -> Engineering Campus -> Flugplatz -> Vauban)
   const shots: Shot[] = [
     {
       startSec: 0,
-      endSec: 5.0,
+      endSec: 4.5,
       night: false,
       baechle: false,
       tag: 'DAY · ALTSTADT',
@@ -225,13 +227,51 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       ]),
     },
     {
-      startSec: 5.0,
-      endSec: 9.5,
+      startSec: 4.5,
+      endSec: 8.5,
+      night: false,
+      baechle: false,
+      tag: 'DAY · OLD TOWN',
+      title: 'Martinstor & Kaiser-Joseph-Straße',
+      subtitle: '1202 Medieval Gate & VAG Trams',
+      eyeCurve: curve([
+        pt(-395, 96, 95),
+        pt(-315, 88, 165),
+        pt(-170, 92, 185),
+      ]),
+      targetCurve: curve([
+        pt(-242.7, 26, 242.8),
+        pt(-220, 20, 215),
+        pt(-165, 14, 155),
+      ]),
+    },
+    {
+      startSec: 8.5,
+      endSec: 12.5,
+      night: false,
+      baechle: false,
+      tag: 'DAY · BLACK FOREST EDGE',
+      title: 'Schwabentor & Schlossberg',
+      subtitle: 'Eastern Gate & 35 m Lookout Tower',
+      eyeCurve: curve([
+        pt(-65, 92, 430),
+        pt(260, 125, 360),
+        pt(940, 115, 210),
+      ]),
+      targetCurve: curve([
+        pt(142.6, 24, 331.9),
+        pt(410, 30, 210),
+        pt(726.3, 28, 95.7),
+      ]),
+    },
+    {
+      startSec: 12.5,
+      endSec: 16.5,
       night: false,
       baechle: false,
       tag: 'DAY · KULTUR',
-      title: 'Theater Freiburg (Stadttheater)',
-      subtitle: 'Municipal Theater & University Library',
+      title: 'Theater Freiburg & University Library',
+      subtitle: 'Stadttheater & Faceted Glass UB',
       eyeCurve: curve([
         pt(-740, 105, 195),
         pt(-620, 98, 240),
@@ -244,8 +284,8 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       ]),
     },
     {
-      startSec: 9.5,
-      endSec: 14.0,
+      startSec: 16.5,
+      endSec: 20.5,
       night: false,
       baechle: false,
       tag: 'DAY · TRANSIT',
@@ -263,8 +303,8 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       ]),
     },
     {
-      startSec: 14.0,
-      endSec: 20.0,
+      startSec: 20.5,
+      endSec: 26.5,
       night: true,
       baechle: true,
       tag: 'NIGHT · CITYWIDE',
@@ -282,8 +322,27 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       ]),
     },
     {
-      startSec: 20.0,
-      endSec: 24.5,
+      startSec: 26.5,
+      endSec: 30.5,
+      night: false,
+      baechle: false,
+      tag: 'DAY · STÜHLINGER',
+      title: 'Herz-Jesu-Kirche & Konzerthaus',
+      subtitle: 'Twin Sandstone Spires & Concert Hall',
+      eyeCurve: curve([
+        pt(-960, 108, -205),
+        pt(-940, 105, -65),
+        pt(-910, 105, 125),
+      ]),
+      targetCurve: curve([
+        pt(-1139.1, 30, -128.2),
+        pt(-940, 22, -55),
+        pt(-735.8, 18, 22.0),
+      ]),
+    },
+    {
+      startSec: 30.5,
+      endSec: 34.5,
       night: false,
       baechle: false,
       tag: 'DAY · WEST',
@@ -301,8 +360,8 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       ]),
     },
     {
-      startSec: 24.5,
-      endSec: 29.0,
+      startSec: 34.5,
+      endSec: 38.5,
       night: false,
       baechle: false,
       tag: 'DAY · CAMPUS',
@@ -320,8 +379,8 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       ]),
     },
     {
-      startSec: 29.0,
-      endSec: 33.5,
+      startSec: 38.5,
+      endSec: 42.5,
       night: false,
       baechle: false,
       tag: 'DAY · AIRFIELD',
@@ -336,6 +395,25 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
         pt(-1310, 10, -2710),
         pt(-1340, 10, -2750),
         pt(-1425, 10, -2680),
+      ]),
+    },
+    {
+      startSec: 42.5,
+      endSec: 46.5,
+      night: false,
+      baechle: false,
+      tag: 'DAY · SOUTH',
+      title: 'Vauban Eco-District',
+      subtitle: 'Solar Housing, Studentendorf & Green Tram Spine',
+      eyeCurve: curve([
+        pt(-2210, 135, 2500),
+        pt(-2010, 128, 2450),
+        pt(-1760, 135, 2320),
+      ]),
+      targetCurve: curve([
+        pt(-1960, 16, 2240),
+        pt(-1911.3, 16, 2223.5),
+        pt(-1860, 14, 2190),
       ]),
     },
   ];
@@ -462,8 +540,9 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
   };
 
   const runOfflineMp4Export = async (): Promise<void> => {
-    const targetW = window.innerWidth >= 1600 ? 1920 : 1280;
-    const targetH = targetW === 1920 ? 1080 : 720;
+    // Always export at 1080p minimum (1920x1080) regardless of viewport DPI/width
+    const targetW = 1920;
+    const targetH = 1080;
     const config = await pickH264Config(targetW, targetH);
     if (!config) {
       beginFallbackRecording();
