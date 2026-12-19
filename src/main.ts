@@ -126,8 +126,19 @@ async function boot(): Promise<void> {
 
   showcase = createShowcaseDirector({
     canvas: renderer.domElement,
+    renderer,
+    camera,
     cameraCtrl,
     heightAt,
+    getBasePixelRatio: () => Math.min(window.devicePixelRatio || 1, lite ? 1.05 : 1.35),
+    renderStep(stepDt, lookTarget) {
+      const targetDist = camera.position.distanceTo(lookTarget);
+      atmosphere.update(stepDt, camera, targetDist);
+      const night = uniforms.night.value;
+      landmarks.update(night);
+      traffic.setNight(night);
+      renderer.render(scene, camera);
+    },
     setMode(mode, instant) {
       hud.setMode(mode, false);
       atmosphere.setMode(mode, instant);
@@ -272,10 +283,22 @@ async function boot(): Promise<void> {
     lastMs = nowMs;
 
     const inShowcase = showcase?.update(dt) ?? false;
-    cameraCtrl.update(dt);
-    if (!inShowcase) {
-      guide?.update(dt);
+    if (inShowcase) {
+      // During offline MP4 export, renderStep() drives rendering at fixed 1/60s
+      // so skip duplicate rAF renders; for live ?showcase=1 preview, render camera pose directly.
+      if (!document.getElementById('showcase-pill')?.classList.contains('is-recording')) {
+        cameraCtrl.controls.getTarget(targetVec, false);
+        atmosphere.update(dt, camera, camera.position.distanceTo(targetVec));
+        const night = uniforms.night.value;
+        landmarks.update(night);
+        traffic.setNight(night);
+        renderer.render(scene, camera);
+      }
+      return;
     }
+
+    cameraCtrl.update(dt);
+    guide?.update(dt);
 
     cameraCtrl.controls.getTarget(targetVec, false);
     const targetDist = camera.position.distanceTo(targetVec);
@@ -286,9 +309,7 @@ async function boot(): Promise<void> {
     landmarks.update(night);
     traffic.setNight(night);
 
-    if (!inShowcase) {
-      hud.updateLabels(camera);
-    }
+    hud.updateLabels(camera);
     renderer.render(scene, camera);
   };
 

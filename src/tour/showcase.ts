@@ -1,11 +1,16 @@
 import * as THREE from 'three';
+import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { CityCameraController } from '../core/camera';
 import type { TerrainSampler, TimeMode } from '../types/city';
 
 export interface ShowcaseOptions {
   canvas: HTMLCanvasElement;
+  renderer: THREE.WebGLRenderer;
+  camera: THREE.PerspectiveCamera;
   cameraCtrl: CityCameraController;
   heightAt: TerrainSampler;
+  getBasePixelRatio: () => number;
+  renderStep: (dt: number, targetPos: THREE.Vector3) => void;
   setMode: (mode: TimeMode, instant?: boolean) => void;
   setBaechle: (active: boolean) => void;
   getMode: () => TimeMode;
@@ -36,22 +41,22 @@ interface Shot {
   baechle?: boolean;
 }
 
+const FPS = 60;
 const DURATION_SEC = 32;
-const OUTPUT_FILENAME = 'freiburg-3d-showcase-60fps.webm';
+const TOTAL_FRAMES = DURATION_SEC * FPS;
+const MP4_FILENAME = 'freiburg-3d-showcase-60fps.mp4';
+const WEBM_FILENAME = 'freiburg-3d-showcase-60fps.webm';
 
 function smoothBlend(t: number): number {
   const clamped = Math.max(0, Math.min(1, t));
-  const eased = clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
+  const eased =
+    clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
   return 0.72 * eased + 0.28 * clamped;
 }
 
-function pickSupportedMimeType(): string {
+function pickSupportedWebmMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
-  const candidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
+  const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
@@ -69,14 +74,40 @@ function triggerDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => {
     link.remove();
     URL.revokeObjectURL(url);
-  }, 1500);
+  }, 2000);
+}
+
+async function pickH264Config(width: number, height: number): Promise<VideoEncoderConfig | null> {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+  const codecs = ['avc1.640028', 'avc1.4d002a', 'avc1.42001f'];
+  for (const codec of codecs) {
+    const cfg: VideoEncoderConfig = {
+      codec,
+      width,
+      height,
+      bitrate: 12_000_000,
+      framerate: FPS,
+      latencyMode: 'quality',
+    };
+    try {
+      const res = await VideoEncoder.isConfigSupported(cfg);
+      if (res.supported) return cfg;
+    } catch {
+      // try next codec profile
+    }
+  }
+  return null;
 }
 
 export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseController {
   const {
     canvas,
+    renderer,
+    camera,
     cameraCtrl,
     heightAt,
+    getBasePixelRatio,
+    renderStep,
     setMode,
     setBaechle,
     getMode,
@@ -153,7 +184,7 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
         pt(-428.3, 14, 352.2),
       ]),
     },
-    // 4) Smooth Day -> Night transition over Martinstor & Münster (19-25s)
+    // 4) Smooth Day -> Night transition over Martinstor & Münster with glowing Bächle (19-25s)
     {
       startSec: 19,
       endSec: 25,
@@ -172,7 +203,7 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
         pt(0.6, 64, 39.1),
       ]),
     },
-    // 5) Night flyover across Technical Faculty, Flugplatz planes, StuSie & Vauban (25-32s)
+    // 5) Night flyover across Flugplatz planes, Technical Faculty, StuSie & Vauban (25-32s)
     {
       startSec: 25,
       endSec: 32,
@@ -197,6 +228,8 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
 
   let active = false;
   let recording = false;
+  let offlineExporting = false;
+  let cancelExport = false;
   let looping = false;
   let elapsedSec = 0;
   let lastShotIndex = -1;
@@ -210,7 +243,7 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
   const tmpEye = new THREE.Vector3();
   const tmpTarget = new THREE.Vector3();
 
-  const updatePill = (): void => {
+  const updatePill = (customText?: string): void => {
     if (!pill || !pillText) return;
     if (!active) {
       pill.hidden = true;
@@ -218,60 +251,14 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     }
     pill.hidden = false;
     pill.classList.toggle('is-recording', recording);
-    const sec = Math.min(DURATION_SEC, Math.floor(elapsedSec));
-    if (recording) {
-      pillText.textContent = `Recording 60 FPS Showcase · ${sec}s / ${DURATION_SEC}s`;
-    } else {
-      pillText.textContent = `60 FPS Showcase · ${sec}s / ${DURATION_SEC}s`;
-    }
-  };
-
-  const cleanupRecorder = (): void => {
-    if (mediaStream) {
-      for (const track of mediaStream.getTracks()) {
-        track.stop();
-      }
-      mediaStream = null;
-    }
-    recorder = null;
-  };
-
-  const beginRecording = (): void => {
-    const captureFn = (canvas as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }).captureStream;
-    if (typeof captureFn !== 'function' || typeof MediaRecorder === 'undefined') {
-      recording = false;
+    if (customText) {
+      pillText.textContent = customText;
       return;
     }
-    try {
-      const stream = captureFn.call(canvas, 60);
-      const mimeType = pickSupportedMimeType();
-      const recOptions: MediaRecorderOptions = { videoBitsPerSecond: 16_000_000 };
-      if (mimeType) recOptions.mimeType = mimeType;
-
-      const mr = new MediaRecorder(stream, recOptions);
-      recordedChunks = [];
-      mr.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) {
-          recordedChunks.push(ev.data);
-        }
-      };
-      mr.onstop = () => {
-        if (recordedChunks.length > 0) {
-          const blob = new Blob(recordedChunks, { type: mimeType || 'video/webm' });
-          triggerDownload(blob, OUTPUT_FILENAME);
-        }
-        recordedChunks = [];
-        cleanupRecorder();
-      };
-      mr.start(250);
-      mediaStream = stream;
-      recorder = mr;
-      recording = true;
-    } catch (err) {
-      console.warn('MediaRecorder showcase capture unavailable:', err);
-      recording = false;
-      cleanupRecorder();
-    }
+    const sec = Math.min(DURATION_SEC, Math.floor(elapsedSec));
+    pillText.textContent = recording
+      ? `Recording 60 FPS Showcase · ${sec}s / ${DURATION_SEC}s`
+      : `60 FPS Showcase · ${sec}s / ${DURATION_SEC}s`;
   };
 
   const applyShotPose = (tSec: number): void => {
@@ -301,11 +288,159 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     shot.targetCurve.getPoint(localT, tmpTarget);
 
     const safeEyeY = Math.max(tmpEye.y, heightAt(tmpEye.x, tmpEye.z) + 18);
-    cameraCtrl.jumpTo([tmpEye.x, safeEyeY, tmpEye.z], [tmpTarget.x, tmpTarget.y, tmpTarget.z]);
+    camera.position.set(tmpEye.x, safeEyeY, tmpEye.z);
+    camera.lookAt(tmpTarget);
+  };
+
+  const cleanupFallbackRecorder = (): void => {
+    if (mediaStream) {
+      for (const track of mediaStream.getTracks()) {
+        track.stop();
+      }
+      mediaStream = null;
+    }
+    recorder = null;
+  };
+
+  const beginFallbackRecording = (): void => {
+    const captureFn = (canvas as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }).captureStream;
+    if (typeof captureFn !== 'function' || typeof MediaRecorder === 'undefined') {
+      recording = false;
+      return;
+    }
+    try {
+      const stream = captureFn.call(canvas, FPS);
+      const mimeType = pickSupportedWebmMime();
+      const recOptions: MediaRecorderOptions = { videoBitsPerSecond: 16_000_000 };
+      if (mimeType) recOptions.mimeType = mimeType;
+
+      const mr = new MediaRecorder(stream, recOptions);
+      recordedChunks = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
+      };
+      mr.onstop = () => {
+        if (recordedChunks.length > 0) {
+          const blob = new Blob(recordedChunks, { type: mimeType || 'video/webm' });
+          triggerDownload(blob, WEBM_FILENAME);
+        }
+        recordedChunks = [];
+        cleanupFallbackRecorder();
+      };
+      mr.start(250);
+      mediaStream = stream;
+      recorder = mr;
+      recording = true;
+    } catch {
+      recording = false;
+      cleanupFallbackRecorder();
+    }
+  };
+
+  const runOfflineMp4Export = async (): Promise<void> => {
+    // Choose crisp even-dimension 16:9 HD resolution for H.264 compatibility
+    const targetW = window.innerWidth >= 1600 ? 1920 : 1280;
+    const targetH = targetW === 1920 ? 1080 : 720;
+    const config = await pickH264Config(targetW, targetH);
+    if (!config) {
+      // Browser lacks WebCodecs H.264 support -> fall back cleanly to MediaRecorder
+      beginFallbackRecording();
+      return;
+    }
+
+    offlineExporting = true;
+    cancelExport = false;
+    recording = true;
+
+    const prevW = window.innerWidth;
+    const prevH = window.innerHeight;
+    const prevDpr = getBasePixelRatio();
+
+    let encoder: VideoEncoder | null = null;
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(targetW, targetH, false);
+      camera.aspect = targetW / targetH;
+      camera.updateProjectionMatrix();
+
+      const muxerTarget = new ArrayBufferTarget();
+      const muxer = new Muxer({
+        target: muxerTarget,
+        video: { codec: 'avc', width: targetW, height: targetH },
+        fastStart: 'in-memory',
+      });
+
+      let encodeError: unknown = null;
+      encoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: (err) => {
+          encodeError = err;
+        },
+      });
+      encoder.configure(config);
+
+      for (let f = 0; f < TOTAL_FRAMES; f++) {
+        if (cancelExport || encodeError) break;
+
+        elapsedSec = f / FPS;
+        applyShotPose(elapsedSec);
+        renderStep(1 / FPS, tmpTarget);
+
+        const vf = new VideoFrame(canvas, {
+          timestamp: Math.round((f * 1_000_000) / FPS),
+          duration: Math.round(1_000_000 / FPS),
+        });
+        encoder.encode(vf, { keyFrame: f % FPS === 0 });
+        vf.close();
+
+        if (f % 15 === 0) {
+          const pct = Math.round(((f + 1) / TOTAL_FRAMES) * 100);
+          updatePill(`Rendering 60 FPS MP4 · ${pct}% (${Math.floor(elapsedSec)}s / ${DURATION_SEC}s)`);
+        }
+
+        if (f % 3 === 0 || encoder.encodeQueueSize > 6) {
+          while (encoder.encodeQueueSize > 8 && !cancelExport && !encodeError) {
+            await new Promise<void>((r) => setTimeout(r, 4));
+          }
+          await new Promise<void>((r) => setTimeout(r, 0));
+        }
+      }
+
+      if (!cancelExport && !encodeError) {
+        updatePill('Finalizing MP4 video…');
+        await encoder.flush();
+        muxer.finalize();
+        const blob = new Blob([muxerTarget.buffer], { type: 'video/mp4' });
+        triggerDownload(blob, MP4_FILENAME);
+      }
+    } catch (err) {
+      console.warn('60 FPS MP4 export failed:', err);
+    } finally {
+      if (encoder && encoder.state !== 'closed') {
+        try {
+          encoder.close();
+        } catch {
+          // ignore
+        }
+      }
+      renderer.setPixelRatio(prevDpr);
+      renderer.setSize(prevW, prevH, true);
+      camera.aspect = prevW / Math.max(1, prevH);
+      camera.updateProjectionMatrix();
+
+      offlineExporting = false;
+      recording = false;
+      stop();
+    }
   };
 
   const stop = (): void => {
     if (!active) return;
+    if (offlineExporting) {
+      cancelExport = true;
+      return;
+    }
+
     active = false;
     looping = false;
     lastShotIndex = -1;
@@ -316,19 +451,21 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     if (recorder && recorder.state !== 'inactive') {
       recorder.stop();
     } else {
-      cleanupRecorder();
+      cleanupFallbackRecorder();
     }
     recording = false;
 
+    cameraCtrl.jumpTo(
+      [camera.position.x, camera.position.y, camera.position.z],
+      [tmpTarget.x, tmpTarget.y, tmpTarget.z],
+    );
     setMode(prevMode, false);
     setBaechle(prevBaechle);
     onStop?.();
   };
 
   const start = (opts: ShowcaseStartOptions = {}): void => {
-    if (active) {
-      stop();
-    }
+    if (active) stop();
 
     prevMode = getMode();
     prevBaechle = getBaechle();
@@ -340,14 +477,15 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     onStart?.();
     document.body.classList.add('is-cinema');
     cameraCtrl.setAutoRotate(false);
-
     applyShotPose(0);
+
     if (opts.record) {
-      beginRecording();
+      updatePill('Preparing 60 FPS MP4…');
+      void runOfflineMp4Export();
     } else {
       recording = false;
+      updatePill();
     }
-    updatePill();
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -370,8 +508,10 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     isPlaying: () => active,
     update(dt: number) {
       if (!active) return false;
-      elapsedSec += Math.min(0.05, Math.max(0, dt));
+      // Offline WebCodecs MP4 export drives its own deterministic 1/60s loop
+      if (offlineExporting) return true;
 
+      elapsedSec += Math.min(0.05, Math.max(0, dt));
       if (elapsedSec >= DURATION_SEC) {
         if (looping && !recording) {
           elapsedSec %= DURATION_SEC;
@@ -383,10 +523,13 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       }
 
       applyShotPose(elapsedSec);
-      updatePill();
+      if (Math.floor(elapsedSec * 4) !== Math.floor((elapsedSec - dt) * 4)) {
+        updatePill();
+      }
       return true;
     },
     dispose() {
+      cancelExport = true;
       stop();
       window.removeEventListener('keydown', onKeyDown);
       stopBtn?.removeEventListener('click', onStopClick);

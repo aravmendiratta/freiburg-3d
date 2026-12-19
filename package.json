@@ -13,6 +13,7 @@
   "dependencies": {
     "camera-controls": "^2.9.0",
     "fflate": "^0.8.2",
+    "mp4-muxer": "^5.2.2",
     "suncalc": "^1.9.0",
     "three": "^0.170.0",
     "three-mesh-bvh": "^0.8.0"
