@@ -104,13 +104,6 @@ async function boot(): Promise<void> {
     onBaechleToggle() {
       // Shared uniform baechleGlow updated directly in HUD
     },
-    onShowcase() {
-      if (showcase?.isPlaying()) {
-        showcase.stop();
-      } else {
-        showcase?.start({ record: true });
-      }
-    },
   });
 
   guide = createTourGuide({
