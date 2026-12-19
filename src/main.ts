@@ -183,14 +183,33 @@ async function boot(): Promise<void> {
     cameraCtrl.jumpTo(stops[0].eye, stops[0].target);
   }
 
-  // Stream building chunks center-first
+  // Preload all building chunks behind the loading curtain for zero mid-flight hitching
   const sortedChunks = sortChunksCenterFirst(manifest.chunks, focusX, focusZ);
   if (sortedChunks.length > 0) {
-    setStatus('Loading Old Town buildings…');
-    const first = sortedChunks[0];
-    const chunk0 = await loadBuildingChunk(first.file, first.id);
-    buildings.addBuildingChunk(chunk0);
+    let loadedCount = 0;
+    let nextIdx = 0;
+    const totalChunks = sortedChunks.length;
+    setStatus(`Loading Freiburg 3D buildings (0 / ${totalChunks})…`);
+    const workerCount = Math.min(4, totalChunks);
+
+    const pump = async (): Promise<void> => {
+      while (nextIdx < totalChunks) {
+        const desc = sortedChunks[nextIdx++];
+        try {
+          const decoded = await loadBuildingChunk(desc.file, desc.id);
+          buildings.addBuildingChunk(decoded);
+        } catch (err) {
+          console.warn(`Failed to load building chunk "${desc.file}":`, err);
+        } finally {
+          loadedCount++;
+          setStatus(`Loading Freiburg 3D buildings (${loadedCount} / ${totalChunks})…`);
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: workerCount }, () => pump()));
     atmosphere.invalidateShadow();
+    renderer.shadowMap.needsUpdate = true;
   }
 
   // First render ready — fade out loading curtain immediately
@@ -206,32 +225,6 @@ async function boot(): Promise<void> {
   const searchParams = new URLSearchParams(window.location.search);
   if (searchParams.get('showcase') === '1') {
     showcase.start({ record: false, loop: true });
-  }
-
-  // Stream remaining chunks silently in background with concurrency 2
-  const remaining = sortedChunks.slice(1);
-  if (remaining.length > 0) {
-    const streamRemaining = async (): Promise<void> => {
-      let nextIdx = 0;
-      const workerCount = Math.min(2, remaining.length);
-
-      const pump = async (): Promise<void> => {
-        while (nextIdx < remaining.length) {
-          const desc = remaining[nextIdx++];
-          try {
-            const decoded = await loadBuildingChunk(desc.file, desc.id);
-            buildings.addBuildingChunk(decoded);
-            atmosphere.invalidateShadow();
-          } catch (err) {
-            console.warn(`Failed to load building chunk "${desc.file}":`, err);
-          }
-        }
-      };
-
-      await Promise.all(Array.from({ length: workerCount }, () => pump()));
-      atmosphere.invalidateShadow();
-    };
-    void streamRemaining();
   }
 
   // Click-to-inspect raycaster (pointerdown -> pointerup < 5px)

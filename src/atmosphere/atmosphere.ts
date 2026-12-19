@@ -409,8 +409,6 @@ export function createAtmosphere(
   const overcastTarget = new THREE.Color();
   const keyDir = new THREE.Vector3();
   const shadowCenter = new THREE.Vector3(0, 270, 0);
-  const camForward = new THREE.Vector3();
-  const focusPos = new THREE.Vector3();
 
   let baseSunIntensity = 2.55;
   let baseHemiIntensity = 0.82;
@@ -547,29 +545,15 @@ export function createAtmosphere(
     fog.near = fogNear;
     fog.far = fogFar;
 
-    // Recenter shadow frustum on distant districts (snapped to avoid texel swimming)
-    camera.getWorldDirection(camForward);
-    focusPos.copy(camera.position).addScaledVector(camForward, dist);
-    if (
-      Math.hypot(focusPos.x - shadowCenter.x, focusPos.z - shadowCenter.z) > 450
-    ) {
-      shadowCenter.set(
-        Math.round(focusPos.x / 64) * 64,
-        Math.max(240, Math.min(640, Math.round(focusPos.y / 32) * 32)),
-        Math.round(focusPos.z / 64) * 64
-      );
-      sunLight.target.position.copy(shadowCenter);
-      sunLight.target.updateMatrixWorld();
-      sunLight.position.copy(shadowCenter).addScaledVector(keyDir, 2400);
-      shadowDirty = true;
-    }
-
-    // Throttle shadow map redraws to max 4 Hz when stale
-    shadowTimer += safeDt;
-    if (shadowDirty && shadowTimer >= 0.25) {
-      renderer.shadowMap.needsUpdate = true;
-      shadowDirty = false;
-      shadowTimer = 0;
+    // Keep directional shadows static during free-roam panning for zero-hitch 60 FPS
+    // (only re-rendered on boot or Day/Night mode changes via invalidateShadow()).
+    if (shadowDirty) {
+      shadowTimer += safeDt;
+      if (shadowTimer >= 0.2) {
+        renderer.shadowMap.needsUpdate = true;
+        shadowDirty = false;
+        shadowTimer = 0;
+      }
     }
   }
 

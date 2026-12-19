@@ -923,6 +923,51 @@ body.is-cinema footer {
   border-color: var(--terracotta);
 }
 
+.showcase-caption {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--rim);
+  border-left: 4px solid var(--terracotta);
+  background: rgba(14, 13, 12, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-float);
+  color: var(--cream);
+  pointer-events: none;
+}
+
+.showcase-cap-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--terracotta);
+  white-space: nowrap;
+}
+
+.showcase-cap-title {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 600;
+  color: #fffcf7;
+  white-space: nowrap;
+}
+
+.showcase-cap-sub {
+  font-size: 12px;
+  color: var(--cream-muted);
+  white-space: nowrap;
+}
+
 /* Mobile Layout */
 @media (max-width: 680px) {
   .masthead-float {

@@ -35,15 +35,18 @@ export interface ShowcaseController {
 interface Shot {
   startSec: number;
   endSec: number;
+  tag: string;
+  title: string;
+  subtitle: string;
   eyeCurve: THREE.CatmullRomCurve3;
   targetCurve: THREE.CatmullRomCurve3;
-  night?: boolean;
-  baechle?: boolean;
+  night: boolean;
+  baechle: boolean;
 }
 
 const FPS = 60;
-const DURATION_SEC = 32;
-const TOTAL_FRAMES = DURATION_SEC * FPS;
+const DURATION_SEC = 18.5;
+const TOTAL_FRAMES = Math.round(DURATION_SEC * FPS);
 const MP4_FILENAME = 'freiburg-3d-showcase-60fps.mp4';
 const WEBM_FILENAME = 'freiburg-3d-showcase-60fps.webm';
 
@@ -51,7 +54,7 @@ function smoothBlend(t: number): number {
   const clamped = Math.max(0, Math.min(1, t));
   const eased =
     clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
-  return 0.72 * eased + 0.28 * clamped;
+  return 0.42 * eased + 0.58 * clamped;
 }
 
 function pickSupportedWebmMime(): string {
@@ -99,6 +102,75 @@ async function pickH264Config(width: number, height: number): Promise<VideoEncod
   return null;
 }
 
+function drawLowerThirdCaption(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  shot: Shot,
+  tSec: number,
+): void {
+  const localT = tSec - shot.startSec;
+  const remT = shot.endSec - tSec;
+  const fade = Math.min(1, localT / 0.22, remT / 0.2);
+  if (fade <= 0.02) return;
+
+  const scale = w / 1920;
+  const padX = Math.round(24 * scale);
+  const boxH = Math.round(62 * scale);
+  const bottomY = h - Math.round(36 * scale) - boxH;
+
+  ctx.save();
+  ctx.globalAlpha = fade;
+
+  ctx.font = `600 ${Math.round(14 * scale)}px "JetBrains Mono", monospace`;
+  const tagW = ctx.measureText(shot.tag).width;
+  ctx.font = `700 ${Math.round(25 * scale)}px "Barlow Semi Condensed", "Barlow", sans-serif`;
+  const titleW = ctx.measureText(shot.title).width;
+  ctx.font = `400 ${Math.round(16 * scale)}px "Barlow", sans-serif`;
+  const subW = ctx.measureText(shot.subtitle).width;
+
+  const gap = Math.round(16 * scale);
+  const boxW = Math.min(w - Math.round(80 * scale), padX * 2 + tagW + titleW + subW + gap * 2 + 12 * scale);
+  const leftX = Math.round((w - boxW) * 0.5);
+
+  // Translucent dark lower-third pill
+  ctx.fillStyle = 'rgba(14, 13, 12, 0.82)';
+  ctx.strokeStyle = 'rgba(255, 248, 236, 0.2)';
+  ctx.lineWidth = Math.max(1, Math.round(1.5 * scale));
+  ctx.beginPath();
+  ctx.roundRect(leftX, bottomY, boxW, boxH, Math.round(14 * scale));
+  ctx.fill();
+  ctx.stroke();
+
+  // Terracotta editorial bar
+  ctx.fillStyle = '#df6946';
+  ctx.beginPath();
+  ctx.roundRect(leftX, bottomY, Math.round(5 * scale), boxH, [Math.round(14 * scale), 0, 0, Math.round(14 * scale)]);
+  ctx.fill();
+
+  const cy = bottomY + boxH * 0.52;
+  let cursorX = leftX + padX;
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  ctx.fillStyle = '#df6946';
+  ctx.font = `600 ${Math.round(14 * scale)}px "JetBrains Mono", monospace`;
+  ctx.fillText(shot.tag, cursorX, cy);
+  cursorX += tagW + gap;
+
+  ctx.fillStyle = '#fffcf7';
+  ctx.font = `700 ${Math.round(25 * scale)}px "Barlow Semi Condensed", "Barlow", sans-serif`;
+  ctx.fillText(shot.title, cursorX, cy);
+  cursorX += titleW + gap;
+
+  ctx.fillStyle = 'rgba(245, 239, 228, 0.72)';
+  ctx.font = `400 ${Math.round(16 * scale)}px "Barlow", sans-serif`;
+  ctx.fillText(shot.subtitle, cursorX, cy, leftX + boxW - padX - cursorX);
+
+  ctx.restore();
+}
+
 export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseController {
   const {
     canvas,
@@ -119,6 +191,10 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
   const pill = document.getElementById('showcase-pill');
   const pillText = document.getElementById('showcase-pill-text');
   const stopBtn = document.getElementById('showcase-stop');
+  const capEl = document.getElementById('showcase-caption');
+  const capTag = document.getElementById('showcase-cap-tag');
+  const capTitle = document.getElementById('showcase-cap-title');
+  const capSub = document.getElementById('showcase-cap-sub');
 
   const pt = (x: number, yOffset: number, z: number): THREE.Vector3 =>
     new THREE.Vector3(x, heightAt(x, z) + yOffset, z);
@@ -126,102 +202,159 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
   const curve = (points: THREE.Vector3[]): THREE.CatmullRomCurve3 =>
     new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
 
+  // Fast, punchy 18.5s LinkedIn & X/Twitter reel:
+  // 0-2.8s Münster pan -> 2.8-8.0s quick Day highlights -> 8.0s Night wide panorama -> 12.2-18.5s quick Night pans
   const shots: Shot[] = [
-    // 1) Sweeping Day aerial panorama over Freiburg im Breisgau & Black Forest (0-7s)
     {
       startSec: 0,
-      endSec: 7,
+      endSec: 2.8,
       night: false,
       baechle: false,
+      tag: 'DAY · ALTSTADT',
+      title: 'Freiburger Münster',
+      subtitle: '116 m Red-Sandstone Gothic Spire',
       eyeCurve: curve([
-        pt(-1350, 560, 1150),
-        pt(-780, 420, 920),
-        pt(-220, 310, 620),
-        pt(380, 250, 340),
+        pt(-135, 118, -68),
+        pt(-55, 114, -92),
+        pt(58, 108, -72),
       ]),
       targetCurve: curve([
-        pt(40, 40, 80),
-        pt(140, 55, 60),
-        pt(260, 60, 80),
-        pt(40, 45, 60),
+        pt(12, 58, 39.1),
+        pt(8, 62, 39.1),
+        pt(6, 56, 39.1),
       ]),
     },
-    // 2) Low glide past Freiburger Münster, narrow Altstadt Bächle & Kaiser-Joseph-Straße VAG trams (7-13s)
     {
-      startSec: 7,
-      endSec: 13,
+      startSec: 2.8,
+      endSec: 4.5,
       night: false,
       baechle: false,
+      tag: 'DAY · OLD TOWN',
+      title: 'Bächle & VAG Trams',
+      subtitle: 'Stone Street Canals · Kaiser-Joseph-Straße',
       eyeCurve: curve([
-        pt(195, 110, -45),
-        pt(70, 88, 115),
-        pt(-65, 74, 195),
-        pt(-245, 82, 130),
+        pt(-105, 48, 25),
+        pt(-155, 52, 130),
+        pt(-205, 62, 225),
       ]),
       targetCurve: curve([
-        pt(0.6, 58, 39.1),
-        pt(125, 10, 175),
-        pt(-140, 14, 190),
-        pt(-215, 18, 195),
+        pt(-130, 8, 95),
+        pt(-170, 8, 175),
+        pt(-235, 18, 240),
       ]),
     },
-    // 3) Orbiting sweep over Hauptbahnhof ICE trains & University / Mensa Rempartstraße (13-19s)
     {
-      startSec: 13,
-      endSec: 19,
+      startSec: 4.5,
+      endSec: 6.2,
       night: false,
       baechle: false,
+      tag: 'DAY · TRANSIT',
+      title: 'Freiburg Hauptbahnhof',
+      subtitle: 'ICE Rail Hub & Stühlingerbrücke',
       eyeCurve: curve([
-        pt(-960, 150, -290),
-        pt(-910, 125, 10),
-        pt(-680, 115, 260),
-        pt(-350, 120, 420),
+        pt(-920, 125, -40),
+        pt(-875, 118, -145),
+        pt(-810, 128, -280),
       ]),
       targetCurve: curve([
-        pt(-743.8, 14, -231.9),
-        pt(-660, 16, -40),
-        pt(-539.6, 20, 179.7),
-        pt(-428.3, 14, 352.2),
+        pt(-744, 14, -180),
+        pt(-744, 14, -232),
+        pt(-744, 16, -290),
       ]),
     },
-    // 4) Smooth Day -> Night transition over Martinstor & Münster with glowing Bächle (19-25s)
     {
-      startSec: 19,
-      endSec: 25,
+      startSec: 6.2,
+      endSec: 8.0,
+      night: false,
+      baechle: false,
+      tag: 'DAY · CAMPUS',
+      title: 'University & Mensa Rempartstraße',
+      subtitle: 'University Library & Central Campus',
+      eyeCurve: curve([
+        pt(-640, 110, 290),
+        pt(-510, 108, 360),
+        pt(-340, 115, 395),
+      ]),
+      targetCurve: curve([
+        pt(-540, 22, 180),
+        pt(-480, 18, 245),
+        pt(-428, 14, 352),
+      ]),
+    },
+    {
+      startSec: 8.0,
+      endSec: 12.2,
       night: true,
       baechle: true,
+      tag: 'NIGHT · OVERVIEW',
+      title: 'Freiburg im Breisgau',
+      subtitle: 'Full City Basin & Black Forest Night Lights',
       eyeCurve: curve([
-        pt(-390, 115, 320),
-        pt(-210, 105, 290),
-        pt(-95, 118, 145),
-        pt(-130, 135, -85),
+        pt(-2250, 920, 2050),
+        pt(-1450, 760, 2350),
+        pt(-400, 680, 2420),
+      ]),
+      targetCurve: curve([
+        pt(0, 40, 0),
+        pt(-60, 40, -60),
+        pt(40, 40, 40),
+      ]),
+    },
+    {
+      startSec: 12.2,
+      endSec: 14.3,
+      night: true,
+      baechle: true,
+      tag: 'NIGHT · GATEWAY',
+      title: 'Martinstor & Glowing Bächle',
+      subtitle: 'Illuminated Medieval Gate & Water Channels',
+      eyeCurve: curve([
+        pt(-365, 86, 110),
+        pt(-270, 78, 145),
+        pt(-140, 82, 175),
       ]),
       targetCurve: curve([
         pt(-242.7, 26, 242.8),
-        pt(-140, 24, 160),
-        pt(0.6, 52, 39.1),
-        pt(0.6, 64, 39.1),
+        pt(-210, 20, 220),
+        pt(-105, 10, 175),
       ]),
     },
-    // 5) Night flyover across Flugplatz planes, Technical Faculty, StuSie & Vauban (25-32s)
     {
-      startSec: 25,
-      endSec: 32,
+      startSec: 14.3,
+      endSec: 16.4,
       night: true,
-      baechle: true,
+      baechle: false,
+      tag: 'NIGHT · NORTHWEST',
+      title: 'Flugplatz & Technische Fakultät',
+      subtitle: 'Airfield Aircraft & Engineering Campus',
       eyeCurve: curve([
-        pt(-1140, 165, -2950),
-        pt(-1560, 185, -1850),
-        pt(-2650, 220, -1050),
-        pt(-2250, 280, 900),
-        pt(-1720, 190, 2480),
+        pt(-1140, 130, -2900),
+        pt(-1260, 135, -2420),
+        pt(-1460, 145, -1720),
       ]),
       targetCurve: curve([
-        pt(-1325.0, 12, -2740.0),
-        pt(-1280.4, 18, -1862.7),
-        pt(-2475.9, 16, -1359.1),
-        pt(-2100, 20, 400),
-        pt(-1911.3, 16, 2223.5),
+        pt(-1325, 10, -2740),
+        pt(-1310, 14, -2300),
+        pt(-1280, 18, -1862),
+      ]),
+    },
+    {
+      startSec: 16.4,
+      endSec: 18.5,
+      night: true,
+      baechle: false,
+      tag: 'NIGHT · DORMS',
+      title: 'StuSie & Vauban',
+      subtitle: 'Seepark Student Village & Eco-District',
+      eyeCurve: curve([
+        pt(-2720, 150, -1180),
+        pt(-2460, 180, -320),
+        pt(-2150, 150, 2450),
+      ]),
+      targetCurve: curve([
+        pt(-2476, 16, -1359),
+        pt(-2240, 16, 420),
+        pt(-1911, 14, 2223),
       ]),
     },
   ];
@@ -255,13 +388,25 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
       pillText.textContent = customText;
       return;
     }
-    const sec = Math.min(DURATION_SEC, Math.floor(elapsedSec));
+    const sec = Math.min(DURATION_SEC, elapsedSec).toFixed(1);
     pillText.textContent = recording
-      ? `Recording 60 FPS Showcase · ${sec}s / ${DURATION_SEC}s`
+      ? `Recording 60 FPS MP4 · ${sec}s / ${DURATION_SEC}s`
       : `60 FPS Showcase · ${sec}s / ${DURATION_SEC}s`;
   };
 
-  const applyShotPose = (tSec: number): void => {
+  const updateDomCaption = (shot: Shot | null): void => {
+    if (!capEl || !capTag || !capTitle || !capSub) return;
+    if (!shot || offlineExporting) {
+      capEl.hidden = true;
+      return;
+    }
+    capEl.hidden = false;
+    capTag.textContent = shot.tag;
+    capTitle.textContent = shot.title;
+    capSub.textContent = shot.subtitle;
+  };
+
+  const applyShotPose = (tSec: number): Shot => {
     let shotIdx = shots.length - 1;
     for (let i = 0; i < shots.length; i++) {
       if (tSec < shots[i].endSec) {
@@ -273,13 +418,10 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     const shot = shots[shotIdx];
     if (shotIdx !== lastShotIndex) {
       lastShotIndex = shotIdx;
-      const instant = shotIdx === 0;
-      if (shot.night !== undefined) {
-        setMode(shot.night ? 'night' : 'day', instant);
-      }
-      if (shot.baechle !== undefined) {
-        setBaechle(shot.baechle);
-      }
+      // Instant mode switch on Shot 0 and the dramatic 8s Day->Night cut
+      setMode(shot.night ? 'night' : 'day', true);
+      setBaechle(shot.baechle);
+      updateDomCaption(shot);
     }
 
     const span = Math.max(0.001, shot.endSec - shot.startSec);
@@ -290,6 +432,7 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     const safeEyeY = Math.max(tmpEye.y, heightAt(tmpEye.x, tmpEye.z) + 18);
     camera.position.set(tmpEye.x, safeEyeY, tmpEye.z);
     camera.lookAt(tmpTarget);
+    return shot;
   };
 
   const cleanupFallbackRecorder = (): void => {
@@ -338,12 +481,10 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
   };
 
   const runOfflineMp4Export = async (): Promise<void> => {
-    // Choose crisp even-dimension 16:9 HD resolution for H.264 compatibility
     const targetW = window.innerWidth >= 1600 ? 1920 : 1280;
     const targetH = targetW === 1920 ? 1080 : 720;
     const config = await pickH264Config(targetW, targetH);
     if (!config) {
-      // Browser lacks WebCodecs H.264 support -> fall back cleanly to MediaRecorder
       beginFallbackRecording();
       return;
     }
@@ -351,10 +492,17 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     offlineExporting = true;
     cancelExport = false;
     recording = true;
+    updateDomCaption(null);
 
     const prevW = window.innerWidth;
     const prevH = window.innerHeight;
     const prevDpr = getBasePixelRatio();
+
+    // Offscreen 2D compositor canvas so lower-third place captions are burned into the MP4
+    const compCanvas = document.createElement('canvas');
+    compCanvas.width = targetW;
+    compCanvas.height = targetH;
+    const compCtx = compCanvas.getContext('2d');
 
     let encoder: VideoEncoder | null = null;
     try {
@@ -383,10 +531,17 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
         if (cancelExport || encodeError) break;
 
         elapsedSec = f / FPS;
-        applyShotPose(elapsedSec);
+        const shot = applyShotPose(elapsedSec);
         renderStep(1 / FPS, tmpTarget);
 
-        const vf = new VideoFrame(canvas, {
+        let frameSource: CanvasImageSource = canvas;
+        if (compCtx) {
+          compCtx.drawImage(canvas, 0, 0, targetW, targetH);
+          drawLowerThirdCaption(compCtx, targetW, targetH, shot, elapsedSec);
+          frameSource = compCanvas;
+        }
+
+        const vf = new VideoFrame(frameSource, {
           timestamp: Math.round((f * 1_000_000) / FPS),
           duration: Math.round(1_000_000 / FPS),
         });
@@ -395,7 +550,7 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
 
         if (f % 15 === 0) {
           const pct = Math.round(((f + 1) / TOTAL_FRAMES) * 100);
-          updatePill(`Rendering 60 FPS MP4 · ${pct}% (${Math.floor(elapsedSec)}s / ${DURATION_SEC}s)`);
+          updatePill(`Rendering 60 FPS MP4 · ${pct}% (${shot.title})`);
         }
 
         if (f % 3 === 0 || encoder.encodeQueueSize > 6) {
@@ -446,6 +601,7 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     lastShotIndex = -1;
 
     document.body.classList.remove('is-cinema');
+    updateDomCaption(null);
     updatePill();
 
     if (recorder && recorder.state !== 'inactive') {
@@ -508,7 +664,6 @@ export function createShowcaseDirector(options: ShowcaseOptions): ShowcaseContro
     isPlaying: () => active,
     update(dt: number) {
       if (!active) return false;
-      // Offline WebCodecs MP4 export drives its own deterministic 1/60s loop
       if (offlineExporting) return true;
 
       elapsedSec += Math.min(0.05, Math.max(0, dt));
